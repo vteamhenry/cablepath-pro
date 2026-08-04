@@ -2,7 +2,8 @@ import React, { useState, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
-import { Plus, Search, Boxes, Package, AlertTriangle, Trash2, Pencil } from "lucide-react";
+import { Plus, Search, Boxes, Package, AlertTriangle, Trash2, Pencil, UploadCloud } from "lucide-react";
+import BulkImportDialog from "@/components/BulkImportDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,6 +17,7 @@ export default function Inventory() {
   const [editing, setEditing] = useState(null);
   const [search, setSearch] = useState("");
   const [cat, setCat] = useState("all");
+  const [importOpen, setImportOpen] = useState(false);
   const qc = useQueryClient();
 
   const { data, isLoading } = useQuery({
@@ -81,9 +83,14 @@ export default function Inventory() {
         title="Inventory"
         subtitle="Cabling assets and hardware stock"
         action={
-          <Button size="sm" className="bg-accent text-accent-foreground hover:bg-accent/90" onClick={() => { setEditing(null); setAddOpen(true); }}>
-            <Plus className="w-4 h-4 mr-1" /> Add Item
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+              <UploadCloud className="w-4 h-4 mr-1" /> Import
+            </Button>
+            <Button size="sm" className="bg-accent text-accent-foreground hover:bg-accent/90" onClick={() => { setEditing(null); setAddOpen(true); }}>
+              <Plus className="w-4 h-4 mr-1" /> Add Item
+            </Button>
+          </div>
         }
       />
 
@@ -199,6 +206,15 @@ export default function Inventory() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <BulkImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        onImported={(ok, fail) => {
+          toast({ title: "Import complete", description: `${ok} item(s) added${fail ? `, ${fail} failed` : ""}` });
+          qc.invalidateQueries(["inventory-page"]);
+        }}
+      />
     </div>
   );
 }
