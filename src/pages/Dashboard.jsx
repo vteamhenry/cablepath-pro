@@ -142,7 +142,7 @@ export default function Dashboard() {
         {/* Recent requests */}
         <div className="tech-card rounded-xl p-6 lg:col-span-2">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-semibold">Recent Cabling Requests</h3>
+            <h3 className="text-sm font-semibold">Recent Connection Requests</h3>
             <Link to="/requests" className="text-xs mono text-accent hover:underline flex items-center gap-1">
               View all <ArrowUpRight className="w-3 h-3" />
             </Link>

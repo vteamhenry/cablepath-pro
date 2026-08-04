@@ -311,7 +311,7 @@ export default function RequestDetail() {
       {/* Path visualization */}
       <div className="tech-card rounded-xl p-6">
         <h3 className="text-sm font-semibold mb-4 flex items-center gap-2">
-          <Wand2 className="w-4 h-4 text-accent" /> Designed Cabling Path
+          <Wand2 className="w-4 h-4 text-accent" /> Designed Connection Path
         </h3>
         {connections.length ? (
           <div className="space-y-3">

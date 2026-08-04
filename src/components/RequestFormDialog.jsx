@@ -48,7 +48,7 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="bg-card border-border max-w-lg">
         <DialogHeader>
-          <DialogTitle>{isEdit ? "Edit Cabling Request" : "New Cabling Request"}</DialogTitle>
+          <DialogTitle>{isEdit ? "Edit Connection Request" : "New Connection Request"}</DialogTitle>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-3">
           <Field label="Environment">

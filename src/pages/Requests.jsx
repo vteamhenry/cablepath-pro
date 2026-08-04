@@ -98,7 +98,7 @@ export default function Requests() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Cabling Requests"
+        title="Connection Requests"
         subtitle="Customer requirements from A-end to B-end"
         action={
           <Button size="sm" className="bg-accent text-accent-foreground hover:bg-accent/90" onClick={() => setAddOpen(true)}>
@@ -118,7 +118,7 @@ export default function Requests() {
       <ConfirmDialog
         open={!!deleteTarget}
         onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}
-        title="Delete cabling request?"
+        title="Delete connection request?"
         description={deleteTarget ? `This will permanently delete ${deleteTarget.request_number} and release its assigned cables/ports.` : ""}
         busy={deleting}
         onConfirm={deleteRequest}

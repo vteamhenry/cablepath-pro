@@ -157,7 +157,7 @@ export default function WorkOrders() {
         }) : (
           <div className="tech-card rounded-xl p-12 text-center text-muted-foreground">
             <ClipboardList className="w-10 h-10 mx-auto mb-3 opacity-40" />
-            <p className="text-sm">No work orders yet. Create one from a cabling request.</p>
+            <p className="text-sm">No work orders yet. Create one from a connection request.</p>
           </div>
         )}
       </div>
