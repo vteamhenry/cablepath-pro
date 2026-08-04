@@ -4,6 +4,7 @@ import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
 import { Plus, Search, Boxes, Package, AlertTriangle, Trash2, Pencil, UploadCloud } from "lucide-react";
 import BulkImportDialog from "@/components/BulkImportDialog";
+import { BRANDS } from "@/lib/cabling";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -47,6 +48,7 @@ export default function Inventory() {
       unit: fd.get("unit") || "pcs",
       min_quantity: Number(fd.get("min_quantity") || 0),
       location: fd.get("location") || "",
+      brand: fd.get("brand") || "",
     };
     try {
       if (editing) {
@@ -127,6 +129,7 @@ export default function Inventory() {
               <th className="text-left px-4 py-3 font-medium">SKU</th>
               <th className="text-left px-4 py-3 font-medium">Name</th>
               <th className="text-left px-4 py-3 font-medium">Type</th>
+              <th className="text-left px-4 py-3 font-medium">Brand</th>
               <th className="text-left px-4 py-3 font-medium">Location</th>
               <th className="text-right px-4 py-3 font-medium">Stock</th>
               <th className="text-right px-4 py-3 font-medium">Min</th>
@@ -141,6 +144,9 @@ export default function Inventory() {
                   <td className="px-4 py-3 mono text-xs">{item.sku}</td>
                   <td className="px-4 py-3">{item.name}</td>
                   <td className="px-4 py-3 mono text-xs uppercase text-muted-foreground">{item.type}</td>
+                  <td className="px-4 py-3 mono text-xs">
+                    {item.brand ? <span className={`px-1.5 py-0.5 rounded text-[10px] uppercase ${item.brand === "CommScope" ? "bg-sky-500/10 text-sky-400" : "bg-amber-500/10 text-amber-400"}`}>{item.brand}</span> : "—"}
+                  </td>
                   <td className="px-4 py-3 mono text-xs text-muted-foreground">{item.location || "—"}</td>
                   <td className="px-4 py-3 text-right">
                     <div className="inline-flex items-center gap-1">
@@ -165,7 +171,7 @@ export default function Inventory() {
               );
             }) : (
               <tr>
-                <td colSpan={7} className="px-4 py-12 text-center text-muted-foreground">
+                <td colSpan={8} className="px-4 py-12 text-center text-muted-foreground">
                   <Boxes className="w-10 h-10 mx-auto mb-3 opacity-40" />
                   <p className="text-sm">No inventory items found.</p>
                 </td>
@@ -194,6 +200,12 @@ export default function Inventory() {
               </Field>
               <Field label="Type"><Input name="type" defaultValue={editing?.type} placeholder="LC / SC / Cat6" className="mono" /></Field>
             </div>
+            <Field label="Brand">
+              <select name="brand" defaultValue={editing?.brand || ""} className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono">
+                <option value="">—</option>
+                {BRANDS.map((b) => <option key={b} value={b}>{b}</option>)}
+              </select>
+            </Field>
             <div className="grid grid-cols-3 gap-3">
               <Field label="Quantity"><Input name="quantity" type="number" defaultValue={editing?.quantity ?? 0} className="mono" /></Field>
               <Field label="Unit"><Input name="unit" defaultValue={editing?.unit || "pcs"} className="mono" /></Field>

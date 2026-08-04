@@ -27,6 +27,15 @@
       "title": "Type",
       "description": "fiber / copper / LC / SC etc."
     },
+    "brand": {
+      "type": "string",
+      "title": "Brand",
+      "enum": [
+        "CommScope",
+        "PANDUIT"
+      ],
+      "description": "Cable/connector brand. PRD requires CommScope; UAT and DR use PANDUIT."
+    },
     "quantity": {
       "type": "number",
       "title": "Quantity",

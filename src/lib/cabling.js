@@ -150,5 +150,7 @@ export function nextOrderNumber(existing) {
 }
 
 export const ENVIRONMENTS = ["PRD", "UAT", "DR"];
+export const BRANDS = ["CommScope", "PANDUIT"];
+export const ENV_BRAND = { PRD: "CommScope", UAT: "PANDUIT", DR: "PANDUIT" };
 
 export { STATUS_COLORS, PRIORITY_COLORS, StatusBadge, ENV_COLORS, EnvBadge } from "@/components/StatusBadge";
