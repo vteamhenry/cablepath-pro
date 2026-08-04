@@ -27,10 +27,22 @@ export default function Racks() {
   const { data, isLoading } = useQuery({
     queryKey: ["racks-page"],
     queryFn: async () => {
+      const fetchAllPorts = async () => {
+        const out = [];
+        let skip = 0;
+        while (true) {
+          const batch = await base44.entities.Port.list(2000, 2000, skip);
+          out.push(...batch);
+          if (batch.length < 2000) break;
+          skip += 2000;
+          if (skip > 20000) break;
+        }
+        return out;
+      };
       const [racks, panels, ports] = await Promise.all([
         base44.entities.Rack.list(),
         base44.entities.Panel.list(),
-        base44.entities.Port.list(1000),
+        fetchAllPorts(),
       ]);
       return { racks, panels, ports };
     },
