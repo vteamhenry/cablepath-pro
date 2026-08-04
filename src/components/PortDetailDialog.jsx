@@ -37,17 +37,34 @@ export default function PortDetailDialog({ port, panels, racks, ports, onClose }
 
   const panel = panels.find((p) => p.id === port.panel_id);
   const rack = panel ? racks.find((r) => r.id === panel.rack_id) : null;
-  const backPort = port.connected_port_id ? (ports || []).find((p) => p.id === port.connected_port_id) : null;
 
   const connections = connData?.connections || [];
   const requests = connData?.requests || [];
 
-  // Connections involving this port
+  // Every connection (backbone + request) that passes through this port.
   const portConns = connections.filter(
     (c) => c.from_port_id === port.id || c.to_port_id === port.id
   );
 
-  // Resolve the request + device description for each connection
+  // The other end of each connection = the back-connected panel port.
+  // A port pair typically has two directional connection records (X08-X13 and X13-X08).
+  const backLinks = portConns.map((c) => {
+    const otherId = c.from_port_id === port.id ? c.to_port_id : c.from_port_id;
+    return { conn: c, backPort: (ports || []).find((p) => p.id === otherId) };
+  });
+
+  // Unique back ports.
+  const backPorts = [];
+  const seenBack = new Set();
+  for (const bl of backLinks) {
+    if (bl.backPort && !seenBack.has(bl.backPort.id)) {
+      seenBack.add(bl.backPort.id);
+      backPorts.push(bl.backPort);
+    }
+  }
+  const backPortIds = backPorts.map((p) => p.id);
+
+  // Connections assigned to a cabling request → connected device info.
   const deviceLinks = portConns
     .map((c) => {
       const req = c.request_id ? requests.find((r) => r.id === c.request_id) : null;
@@ -65,14 +82,14 @@ export default function PortDetailDialog({ port, panels, racks, ports, onClose }
     setBusy(true);
     try {
       const updates = [{ id: port.id, status: "used" }];
-      if (port.connected_port_id) {
-        updates.push({ id: port.connected_port_id, status: "used", connected_port_id: port.id });
+      for (const bpId of backPortIds) {
+        updates.push({ id: bpId, status: "used" });
       }
       await base44.entities.Port.bulkUpdate(updates);
       toast({
         title: "Port marked used",
-        description: port.connected_port_id
-          ? "Connected back port also marked used"
+        description: backPortIds.length
+          ? `${backPortIds.length} connected back port(s) also marked used`
           : "Port status updated",
       });
       qc.invalidateQueries(["racks-page"]);
@@ -116,22 +133,41 @@ export default function PortDetailDialog({ port, panels, racks, ports, onClose }
             )}
           </div>
 
-          {/* Back-connected panel port */}
-          <Section icon={<CableIcon className="w-3.5 h-3.5" />} title="Back-connected panel port">
+          {/* Back-connected panel port (via backbone connections) */}
+          <Section icon={<CableIcon className="w-3.5 h-3.5" />} title="Back-connected panel port (via backbone)">
             {isLoading ? (
               <Row><Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground" /></Row>
-            ) : backPort ? (
-              <div className="rounded-md border border-border bg-card/50 p-3 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="mono text-sm text-accent">{portRef(backPort, panels, racks)}</span>
-                  <StatusBadge status={backPort.status} />
-                </div>
-                {backPort.label && (
-                  <div className="text-[11px] mono text-muted-foreground">Label: {backPort.label}</div>
-                )}
+            ) : backPorts.length ? (
+              <div className="space-y-2">
+                {backPorts.map((bp) => {
+                  const labels = backLinks.filter((bl) => bl.backPort?.id === bp.id).map((bl) => bl.conn.label);
+                  return (
+                    <div key={bp.id} className="rounded-md border border-border bg-card/50 p-3 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="mono text-sm text-accent">{portRef(bp, panels, racks)}</span>
+                        <StatusBadge status={bp.status} />
+                      </div>
+                      {bp.label && (
+                        <div className="text-[11px] mono text-muted-foreground">Label: {bp.label}</div>
+                      )}
+                      {labels.filter(Boolean).length > 0 && (
+                        <div>
+                          <div className="text-[11px] mono text-muted-foreground mb-1">Connection name(s):</div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {labels.filter(Boolean).map((lab, i) => (
+                              <span key={i} className="mono text-[10px] px-2 py-0.5 rounded bg-muted/40 border border-border text-foreground">
+                                {lab}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             ) : (
-              <Row><span className="text-xs text-muted-foreground">No back-side port linked (no connected_port_id).</span></Row>
+              <Row><span className="text-xs text-muted-foreground">No backbone connection through this port.</span></Row>
             )}
           </Section>
 
