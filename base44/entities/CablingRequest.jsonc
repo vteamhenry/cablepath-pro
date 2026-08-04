@@ -78,6 +78,16 @@
       "type": "string",
       "title": "Notes"
     },
+    "a_end_label": {
+      "type": "string",
+      "title": "A-End Label",
+      "description": "Patch-cord label to print for the A end, built from the assigned path"
+    },
+    "b_end_label": {
+      "type": "string",
+      "title": "B-End Label",
+      "description": "Patch-cord label to print for the B end (A-end label reversed)"
+    },
     "import_data": {
       "type": "string",
       "title": "Import Data",

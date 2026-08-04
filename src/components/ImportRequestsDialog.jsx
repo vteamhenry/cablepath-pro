@@ -70,6 +70,7 @@ export default function ImportRequestsDialog({ open, onOpenChange, onSaved }) {
             <Stat label="Hops unmatched" value={result.hopsUnmatched} />
             <Stat label="Hops already taken" value={result.hopsTaken} />
             <Stat label="Ports marked used" value={result.portsMarkedUsed} />
+            <Stat label="Patch-cord labels generated" value={result.labelsGenerated} />
             <Stat label="In-file duplicates skipped" value={result.duplicatesSkipped} />
             <Stat label="Rows without rack" value={result.rowsSkipped + result.skippedNoRack} />
             <Stat label="Racks auto-created" value={result.racksCreated} />

@@ -77,6 +77,33 @@ function buildDescription(host, iface, ru, brand, model) {
   return parts.join(" ");
 }
 
+// Build the printable A-End / B-End patch-cord labels from the assigned path.
+// Each hop contributes a segment "fromPortLabel-toPortLabel"; the A-end label
+// lists them A→B between the device endpoints, the B-end label reverses both
+// the segment order and each segment's direction.
+function buildPatchLabels({ conns, portById, hostA, ifA, hostB, ifB, excelA, excelB }) {
+  const segs = conns.map((c) => {
+    const fp = portById[c.from_port_id];
+    const tp = portById[c.to_port_id];
+    return { from: (fp && fp.label) || "", to: (tp && tp.label) || "" };
+  });
+  const complete = segs.length > 0 && segs.every((s) => s.from && s.to);
+  if (!complete) return { a: excelA || "", b: excelB || "" };
+
+  const head = (h, i) => (h ? `${h}: ${i || ""}` : "");
+  const aLines = [];
+  if (head(hostA, ifA)) aLines.push(head(hostA, ifA));
+  for (const s of segs) aLines.push(`${s.from}-${s.to}`);
+  if (head(hostB, ifB)) aLines.push(head(hostB, ifB));
+
+  const bLines = [];
+  if (head(hostB, ifB)) bLines.push(head(hostB, ifB));
+  for (const s of segs.slice().reverse()) bLines.push(`${s.to}-${s.from}`);
+  if (head(hostA, ifA)) bLines.push(head(hostA, ifA));
+
+  return { a: aLines.join("\n"), b: bLines.join("\n") };
+}
+
 export default async function(req) {
   try {
     const base44 = createClientFromRequest(req);
@@ -142,13 +169,14 @@ export default async function(req) {
 
     const toCreate = [];
     const pathByCreate = [];   // hop labels aligned with toCreate
+    const metaByCreate = [];   // endpoint / excel-label meta aligned with toCreate
     const toUpdate = [];
     const pathByUpdate = [];   // hop labels aligned with toUpdate
+    const metaByUpdate = [];   // endpoint / excel-label meta aligned with toUpdate
     const seenInBatch = new Set();
     let skippedNoRack = 0;
     let rowsSkipped = 0;
     let duplicatesSkipped = 0;
-    let requestsUpdated = 0;
 
     for (const row of rows) {
       const f = extractFields(row);
@@ -169,6 +197,8 @@ export default async function(req) {
       const bDesc = buildDescription(f.hostB, f.ifB, f.ruB);
       const hops = (f.panelConns || []).map((h) => String(h || "").trim()).filter(Boolean);
       const hasPath = hops.length > 0;
+      const excelA = String(f.aEndLabel || "");
+      const excelB = String(f.bEndLabel || "");
 
       const noteParts = [];
       if (f.uniqId) noteParts.push(`ID:${f.uniqId}`);
@@ -192,9 +222,17 @@ export default async function(req) {
         rackB: bCode, ruB: f.ruB || "",
         hostB: f.hostB || "", ifB: f.ifB || "",
         panelConns: hops,
-        aEndLabel: f.aEndLabel || "",
-        bEndLabel: f.bEndLabel || "",
+        aEndLabel: excelA,
+        bEndLabel: excelB,
       });
+
+      const meta = {
+        hostA: String(f.hostA || "").trim(),
+        ifA: String(f.ifA || "").trim(),
+        hostB: String(f.hostB || "").trim(),
+        ifB: String(f.ifB || "").trim(),
+        excelA, excelB,
+      };
 
       const payload = {
         environment: env,
@@ -213,9 +251,11 @@ export default async function(req) {
       if (existing) {
         toUpdate.push({ id: existing.id, request_number: requestNumber, ...payload });
         pathByUpdate.push(hops);
+        metaByUpdate.push(meta);
       } else {
         toCreate.push({ request_number: requestNumber, ...payload });
         pathByCreate.push(hops);
+        metaByCreate.push(meta);
       }
     }
 
@@ -236,7 +276,7 @@ export default async function(req) {
         await admin.entities.CablingRequest.bulkUpdate(chunk);
       }
     }
-    requestsUpdated = toUpdate.length;
+    const requestsUpdated = toUpdate.length;
 
     // ---- Assign designed paths to installed backbone connections ----
     const designed = [];
@@ -252,6 +292,7 @@ export default async function(req) {
     let hopsUnmatched = 0;
     let hopsTaken = 0;
     let portsMarkedUsed = 0;
+    const assignedByReq = {}; // request_id -> [{ from_port_id, to_port_id, sequence }]
 
     if (designed.length) {
       const updatedReqIds = new Set(toUpdate.map((u) => u.id));
@@ -292,6 +333,9 @@ export default async function(req) {
             connUpdates.push({ id: c.id, request_id: req.id, sequence: idx + 1, status: "installed" });
             c.request_id = req.id; // in-memory guard against double-assignment
             connectionsAssigned++;
+            (assignedByReq[req.id] = assignedByReq[req.id] || []).push({
+              from_port_id: c.from_port_id, to_port_id: c.to_port_id, sequence: idx + 1,
+            });
             if (c.from_port_id) portUpdatesMap[c.from_port_id] = { id: c.from_port_id, status: "used" };
             if (c.to_port_id) portUpdatesMap[c.to_port_id] = { id: c.to_port_id, status: "used" };
           }
@@ -308,6 +352,34 @@ export default async function(req) {
       portsMarkedUsed = portUpdates.length;
     }
 
+    // ---- Generate A/B patch-cord labels for every request in this batch ----
+    let labelsGenerated = 0;
+    const allPorts = designed.length ? await listAll(admin.entities.Port, 5000) : [];
+    const portById = {};
+    allPorts.forEach((p) => { portById[p.id] = p; });
+
+    const batchMeta = [
+      ...createdReqs.map((rq, i) => ({ id: rq.id, meta: metaByCreate[i] })),
+      ...toUpdate.map((rq, i) => ({ id: rq.id, meta: metaByUpdate[i] })),
+    ];
+    const labelUpdates = [];
+    for (const { id, meta } of batchMeta) {
+      if (!meta) continue;
+      const conns = (assignedByReq[id] || []).slice().sort((a, b) => a.sequence - b.sequence);
+      const { a, b } = buildPatchLabels({
+        conns, portById,
+        hostA: meta.hostA, ifA: meta.ifA, hostB: meta.hostB, ifB: meta.ifB,
+        excelA: meta.excelA, excelB: meta.excelB,
+      });
+      if (a || b) {
+        labelUpdates.push({ id, a_end_label: a, b_end_label: b });
+        labelsGenerated++;
+      }
+    }
+    for (let i = 0; i < labelUpdates.length; i += 500) {
+      await admin.entities.CablingRequest.bulkUpdate(labelUpdates.slice(i, i + 500));
+    }
+
     return Response.json({
       rowsParsed: rows.length,
       rowsSkipped,
@@ -321,6 +393,7 @@ export default async function(req) {
       hopsUnmatched,
       hopsTaken,
       portsMarkedUsed,
+      labelsGenerated,
     });
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });

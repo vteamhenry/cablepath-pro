@@ -193,6 +193,30 @@ export default function RequestDetail() {
     win.print();
   };
 
+  const printPatchLabels = () => {
+    const a = r.a_end_label || "";
+    const b = r.b_end_label || "";
+    if (!a && !b) { toast({ title: "No patch-cord labels on this request" }); return; }
+    const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const blocks = [
+      { tag: "A-END", text: a },
+      { tag: "B-END", text: b },
+    ].filter((x) => x.text);
+    const win = window.open("", "_blank");
+    if (!win) { toast({ title: "Allow popups to print labels" }); return; }
+    win.document.write(`<html><head><title>Patch-Cord Labels — ${r.request_number}</title>
+    <style>
+      @page { size: 50mm 30mm; margin: 2mm; }
+      body { font-family: 'Courier New', monospace; margin: 0; }
+      .label { width: 50mm; min-height: 30mm; box-sizing: border-box; padding: 2mm; font-size: 9px; border: 1px solid #000; page-break-after: always; white-space: pre; }
+      .tag { font-weight: bold; font-size: 8px; letter-spacing: 1px; margin-bottom: 1mm; }
+    </style></head><body>
+    ${blocks.map((x) => `<div class="label"><div class="tag">${x.tag} — ${r.request_number}</div>${esc(x.text)}</div>`).join("")}
+    </body></html>`);
+    win.document.close();
+    win.print();
+  };
+
   return (
     <div className="space-y-6">
       <Link to="/requests" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
@@ -348,6 +372,24 @@ export default function RequestDetail() {
         )}
       </div>
 
+      {/* Patch-cord labels */}
+      {(r.a_end_label || r.b_end_label) && (
+        <div className="tech-card rounded-xl p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-sm font-semibold flex items-center gap-2">
+              <Printer className="w-4 h-4 text-accent" /> Patch-Cord Labels
+            </h3>
+            <Button onClick={printPatchLabels} variant="outline" size="sm">
+              <Printer className="w-3.5 h-3.5 mr-1" /> Print Patch-Cord Labels
+            </Button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <LabelBlock title="A-End Label" text={r.a_end_label} />
+            <LabelBlock title="B-End Label" text={r.b_end_label} />
+          </div>
+        </div>
+      )}
+
       {/* Work orders for this request */}
       {(data?.workOrders || []).length > 0 && (
         <div className="tech-card rounded-xl p-6">
@@ -400,6 +442,16 @@ function PortChip({ panel, port }) {
       <div className="text-[11px] mono text-muted-foreground truncate">
         {port?.label || `Port ${String(port?.port_number || 0).padStart(2, "0")}`}
       </div>
+    </div>
+  );
+}
+
+function LabelBlock({ title, text }) {
+  if (!text) return null;
+  return (
+    <div className="rounded-lg border border-border bg-muted/10 p-4">
+      <div className="text-[10px] mono text-muted-foreground uppercase tracking-wider mb-2">{title}</div>
+      <pre className="mono text-xs whitespace-pre-wrap break-all text-foreground leading-relaxed">{text}</pre>
     </div>
   );
 }

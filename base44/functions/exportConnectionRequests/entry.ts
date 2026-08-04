@@ -113,8 +113,8 @@ export default async function(req) {
       out[HEADERS[19]] = hopLabels[1] || (d && d.panelConns?.[1]) || "";
       out[HEADERS[20]] = hopLabels[2] || (d && d.panelConns?.[2]) || "";
       out[HEADERS[21]] = hopLabels[3] || (d && d.panelConns?.[3]) || "";
-      out[HEADERS[22]] = (d && d.aEndLabel) || "";
-      out[HEADERS[23]] = (d && d.bEndLabel) || "";
+      out[HEADERS[22]] = r.a_end_label || (d && d.aEndLabel) || "";
+      out[HEADERS[23]] = r.b_end_label || (d && d.bEndLabel) || "";
       return out;
     });
 
