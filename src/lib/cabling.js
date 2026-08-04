@@ -140,6 +140,7 @@ export async function designCablingPath({ request, panels, ports, connections = 
     const isJumper = fromPanel.id === toPanel.id;
     const label = makeLabel(request.request_number, fromPanel.panel_code, fromPort.port_number, toPanel.panel_code, toPort.port_number);
     outConnections.push({
+      connection_id: best.conns[i].id,
       from_port: fromPort,
       to_port: toPort,
       connection_type: isJumper ? "direct" : "panel_to_panel",

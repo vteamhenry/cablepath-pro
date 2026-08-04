@@ -65,11 +65,21 @@ export default function Requests() {
     setDeleting(true);
     try {
       const conns = await base44.entities.Connection.filter({ request_id: deleteTarget.id });
-      for (const c of conns) {
+      const imported = conns.filter((c) => c.origin === "imported");
+      const created = conns.filter((c) => c.origin !== "imported");
+      // Unassign installed backbone cables — keep the cables and their port status intact
+      if (imported.length) {
+        await base44.entities.Connection.updateMany(
+          { request_id: deleteTarget.id, origin: "imported" },
+          { $unset: { request_id: "" } }
+        );
+      }
+      // Release ports and remove request-created connections
+      for (const c of created) {
         if (c.from_port_id) await base44.entities.Port.update(c.from_port_id, { status: "available", label: "", connected_port_id: "" });
         if (c.to_port_id) await base44.entities.Port.update(c.to_port_id, { status: "available", label: "", connected_port_id: "" });
       }
-      if (conns.length) await base44.entities.Connection.deleteMany({ request_id: deleteTarget.id });
+      if (created.length) await base44.entities.Connection.deleteMany({ request_id: deleteTarget.id, origin: "request" });
       await base44.entities.CablingRequest.delete(deleteTarget.id);
       toast({ title: "Request deleted", description: deleteTarget.request_number });
       setDeleteTarget(null);
@@ -109,7 +119,7 @@ export default function Requests() {
         open={!!deleteTarget}
         onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}
         title="Delete cabling request?"
-        description={deleteTarget ? `This will permanently delete ${deleteTarget.request_number} and release its reserved ports.` : ""}
+        description={deleteTarget ? `This will permanently delete ${deleteTarget.request_number} and release its assigned cables/ports.` : ""}
         busy={deleting}
         onConfirm={deleteRequest}
       />

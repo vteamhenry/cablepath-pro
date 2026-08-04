@@ -79,19 +79,28 @@ export default function RequestDetail() {
         .filter(Boolean);
       const result = await designCablingPath({ request: r, panels: data.panels, ports: data.ports, connections: data.allConnections, intermediatePanels });
       if (result.error) { toast({ title: "Cannot design path", description: result.error, variant: "destructive" }); return; }
-      // Create connection records
+      // Assign existing installed cables to this request; create new records only for
+      // same-rack direct / manual multi-hop segments (which have no connection_id).
       for (const c of result.connections) {
-        await base44.entities.Connection.create({
-          request_id: r.id,
-          from_port_id: c.from_port.id,
-          to_port_id: c.to_port.id,
-          sequence: c.sequence,
-          connection_type: c.connection_type,
-          status: "planned",
-          label: c.label,
-        });
+        if (c.connection_id) {
+          await base44.entities.Connection.update(c.connection_id, {
+            request_id: r.id,
+            sequence: c.sequence,
+          });
+        } else {
+          await base44.entities.Connection.create({
+            request_id: r.id,
+            from_port_id: c.from_port.id,
+            to_port_id: c.to_port.id,
+            sequence: c.sequence,
+            connection_type: c.connection_type,
+            status: "planned",
+            label: c.label,
+            origin: "request",
+          });
+        }
       }
-      // Reserve ports
+      // Reserve ports only for newly created (non-installed) segments
       for (const p of result.portsToReserve) {
         await base44.entities.Port.update(p.id, { status: "reserved", label: p.label, connected_port_id: p.connected_port_id });
       }

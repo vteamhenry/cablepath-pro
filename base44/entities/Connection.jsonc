@@ -6,7 +6,8 @@
       "type": "string",
       "title": "Cabling Request",
       "entity": "CablingRequest",
-      "format": "uuid"
+      "format": "uuid",
+      "description": "The request this connection is assigned to. Null for imported (installed backbone) cables."
     },
     "from_port_id": {
       "type": "string",
@@ -50,6 +51,16 @@
       "type": "string",
       "title": "Label",
       "description": "Generated cable label for this segment"
+    },
+    "origin": {
+      "type": "string",
+      "title": "Origin",
+      "enum": [
+        "imported",
+        "request"
+      ],
+      "default": "request",
+      "description": "imported = part of the fixed installed panel-to-panel mapping; request = created by a cabling request design"
     }
   },
   "required": [

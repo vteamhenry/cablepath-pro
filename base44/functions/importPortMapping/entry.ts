@@ -225,6 +225,7 @@ export default async function(req) {
         connection_type: "panel_to_panel",
         status: p.used ? "installed" : "planned",
         label: p.label,
+        origin: "imported",
       });
       if (p.used) {
         portUpdates.push({ id: fromId, status: "used", connected_port_id: toId });
