@@ -12,6 +12,11 @@ import RequestFormDialog from "@/components/RequestFormDialog";
 import ImportRequestsDialog from "@/components/ImportRequestsDialog";
 import ConfirmDialog from "@/components/ConfirmDialog";
 
+const hostOf = (desc) => {
+  const s = String(desc || "").trim();
+  return s ? s.split(/\s+/)[0] : "";
+};
+
 export default function Requests() {
   const [addOpen, setAddOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -77,7 +82,9 @@ export default function Requests() {
       list = list.filter((r) =>
         r.request_number?.toLowerCase().includes(s) ||
         rackMap[r.a_end_rack_id]?.rack_code?.toLowerCase().includes(s) ||
-        rackMap[r.b_end_rack_id]?.rack_code?.toLowerCase().includes(s)
+        rackMap[r.b_end_rack_id]?.rack_code?.toLowerCase().includes(s) ||
+        r.a_end_description?.toLowerCase().includes(s) ||
+        r.b_end_description?.toLowerCase().includes(s)
       );
     }
     return list;
@@ -173,7 +180,7 @@ export default function Requests() {
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search request or rack…"
+            placeholder="Search request, rack or device…"
             className="mono pl-9"
           />
         </div>
@@ -225,6 +232,11 @@ export default function Requests() {
                     <span className="text-border">·</span>
                     <span className="uppercase">{r.priority}</span>
                     {r.request_date && (<><span className="text-border">·</span><span>{r.request_date}</span></>)}
+                  </div>
+                  <div className="flex items-center gap-2 mt-0.5 text-[11px] mono text-foreground/75 min-w-0">
+                    <span className="truncate">{hostOf(r.a_end_description) || "—"}</span>
+                    <ArrowRight className="w-3 h-3 text-muted-foreground shrink-0" />
+                    <span className="truncate">{hostOf(r.b_end_description) || "—"}</span>
                   </div>
                 </div>
                 <StatusBadge status={r.status} />
