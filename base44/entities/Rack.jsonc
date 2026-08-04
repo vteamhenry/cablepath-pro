@@ -1,0 +1,32 @@
+{
+  "name": "Rack",
+  "type": "object",
+  "properties": {
+    "rack_code": {
+      "type": "string",
+      "title": "Rack Code",
+      "description": "Unique identifier e.g. R-A01"
+    },
+    "row": {
+      "type": "string",
+      "title": "Row"
+    },
+    "position": {
+      "type": "string",
+      "title": "Position"
+    },
+    "description": {
+      "type": "string",
+      "title": "Description"
+    },
+    "location": {
+      "type": "string",
+      "title": "Location",
+      "description": "Floor / zone identifier"
+    }
+  },
+  "required": [
+    "rack_code",
+    "row"
+  ]
+}

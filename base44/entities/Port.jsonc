@@ -1,0 +1,42 @@
+{
+  "name": "Port",
+  "type": "object",
+  "properties": {
+    "panel_id": {
+      "type": "string",
+      "title": "Panel",
+      "entity": "Panel",
+      "format": "uuid"
+    },
+    "port_number": {
+      "type": "number",
+      "title": "Port Number"
+    },
+    "status": {
+      "type": "string",
+      "title": "Status",
+      "enum": [
+        "available",
+        "reserved",
+        "used",
+        "faulty"
+      ],
+      "default": "available"
+    },
+    "connected_port_id": {
+      "type": "string",
+      "title": "Connected Port",
+      "description": "Reference to the other end Port id"
+    },
+    "label": {
+      "type": "string",
+      "title": "Label",
+      "description": "Generated cable label"
+    }
+  },
+  "required": [
+    "panel_id",
+    "port_number",
+    "status"
+  ]
+}

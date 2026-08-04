@@ -1,0 +1,57 @@
+{
+  "name": "InventoryItem",
+  "type": "object",
+  "properties": {
+    "sku": {
+      "type": "string",
+      "title": "SKU"
+    },
+    "name": {
+      "type": "string",
+      "title": "Item Name"
+    },
+    "category": {
+      "type": "string",
+      "title": "Category",
+      "enum": [
+        "cable",
+        "connector",
+        "panel",
+        "tool",
+        "module",
+        "other"
+      ]
+    },
+    "type": {
+      "type": "string",
+      "title": "Type",
+      "description": "fiber / copper / LC / SC etc."
+    },
+    "quantity": {
+      "type": "number",
+      "title": "Quantity",
+      "default": 0
+    },
+    "unit": {
+      "type": "string",
+      "title": "Unit",
+      "default": "pcs"
+    },
+    "min_quantity": {
+      "type": "number",
+      "title": "Minimum Quantity",
+      "default": 0
+    },
+    "location": {
+      "type": "string",
+      "title": "Storage Location"
+    }
+  },
+  "required": [
+    "sku",
+    "name",
+    "category",
+    "quantity",
+    "unit"
+  ]
+}

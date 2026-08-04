@@ -1,0 +1,62 @@
+{
+  "name": "Connection",
+  "type": "object",
+  "properties": {
+    "request_id": {
+      "type": "string",
+      "title": "Cabling Request",
+      "entity": "CablingRequest",
+      "format": "uuid"
+    },
+    "from_port_id": {
+      "type": "string",
+      "title": "From Port",
+      "entity": "Port",
+      "format": "uuid"
+    },
+    "to_port_id": {
+      "type": "string",
+      "title": "To Port",
+      "entity": "Port",
+      "format": "uuid"
+    },
+    "sequence": {
+      "type": "number",
+      "title": "Sequence",
+      "description": "Order of the hop in the path",
+      "default": 1
+    },
+    "connection_type": {
+      "type": "string",
+      "title": "Connection Type",
+      "enum": [
+        "direct",
+        "panel_to_panel"
+      ],
+      "default": "panel_to_panel"
+    },
+    "status": {
+      "type": "string",
+      "title": "Status",
+      "enum": [
+        "planned",
+        "installed",
+        "verified",
+        "removed"
+      ],
+      "default": "planned"
+    },
+    "label": {
+      "type": "string",
+      "title": "Label",
+      "description": "Generated cable label for this segment"
+    }
+  },
+  "required": [
+    "request_id",
+    "from_port_id",
+    "to_port_id",
+    "connection_type",
+    "status"
+  ]
+}

@@ -1,0 +1,339 @@
+import React, { useState, useMemo } from "react";
+import { useParams, Link, useNavigate } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { base44 } from "@/api/base44Client";
+import { StatusBadge, PRIORITY_COLORS, designCablingPath, nextOrderNumber } from "@/lib/cabling";
+import { ArrowLeft, ArrowRight, Wand2, CheckCircle2, Printer, User, Calendar, Trash2, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { toast } from "@/components/ui/use-toast";
+
+export default function RequestDetail() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [designing, setDesigning] = useState(false);
+  const [woOpen, setWoOpen] = useState(false);
+
+  const { data, isLoading } = useQuery({
+    queryKey: ["request-detail", id],
+    queryFn: async () => {
+      const [request, racks, panels, ports, connections, workOrders, allRequests, allWO] = await Promise.all([
+        base44.entities.CablingRequest.get(id),
+        base44.entities.Rack.list(),
+        base44.entities.Panel.list(),
+        base44.entities.Port.list(1000),
+        base44.entities.Connection.filter({ request_id: id }),
+        base44.entities.WorkOrder.filter({ request_id: id }),
+        base44.entities.CablingRequest.list(),
+        base44.entities.WorkOrder.list(),
+      ]);
+      return { request, racks, panels, ports, connections, workOrders, allRequests, allWO };
+    },
+  });
+
+  const rackMap = useMemo(() => {
+    const m = {}; (data?.racks || []).forEach((r) => (m[r.id] = r)); return m;
+  }, [data?.racks]);
+  const portMap = useMemo(() => {
+    const m = {}; (data?.ports || []).forEach((p) => (m[p.id] = p)); return m;
+  }, [data?.ports]);
+  const panelMap = useMemo(() => {
+    const m = {}; (data?.panels || []).forEach((p) => (m[p.id] = p)); return m;
+  }, [data?.panels]);
+
+  if (isLoading) return <div className="h-8 w-48 bg-muted/40 rounded animate-pulse" />;
+
+  const r = data?.request;
+  if (!r) return <div className="text-muted-foreground">Request not found.</div>;
+
+  const aRack = rackMap[r.a_end_rack_id];
+  const bRack = rackMap[r.b_end_rack_id];
+  const connections = data?.connections || [];
+
+  const designPath = async () => {
+    setDesigning(true);
+    try {
+      const result = await designCablingPath({ request: r, panels: data.panels, ports: data.ports });
+      if (result.error) { toast({ title: "Cannot design path", description: result.error, variant: "destructive" }); return; }
+      // Create connection records
+      for (const c of result.connections) {
+        await base44.entities.Connection.create({
+          request_id: r.id,
+          from_port_id: c.from_port.id,
+          to_port_id: c.to_port.id,
+          sequence: c.sequence,
+          connection_type: c.connection_type,
+          status: "planned",
+          label: c.label,
+        });
+      }
+      // Reserve ports
+      for (const p of result.portsToReserve) {
+        await base44.entities.Port.update(p.id, { status: "reserved", label: p.label, connected_port_id: p.connected_port_id });
+      }
+      // Update request status
+      await base44.entities.CablingRequest.update(r.id, { status: "designed" });
+      toast({ title: "Path designed", description: `${result.connections.length} connection(s) reserved` });
+      qc.invalidateQueries(["request-detail", id]);
+      qc.invalidateQueries(["requests-page"]);
+      qc.invalidateQueries(["racks-page"]);
+    } catch (err) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } finally {
+      setDesigning(false);
+    }
+  };
+
+  const approve = async () => {
+    await base44.entities.CablingRequest.update(r.id, { status: "approved" });
+    toast({ title: "Request approved" });
+    qc.invalidateQueries(["request-detail", id]);
+    qc.invalidateQueries(["requests-page"]);
+  };
+
+  const markInProgress = async () => {
+    await base44.entities.CablingRequest.update(r.id, { status: "in_progress" });
+    // Mark connections installed
+    for (const c of connections) {
+      await base44.entities.Connection.update(c.id, { status: "installed" });
+    }
+    // Mark ports used
+    for (const c of connections) {
+      await base44.entities.Port.update(c.from_port_id, { status: "used" });
+      await base44.entities.Port.update(c.to_port_id, { status: "used" });
+    }
+    toast({ title: "Installation started" });
+    qc.invalidateQueries(["request-detail", id]);
+    qc.invalidateQueries(["requests-page"]);
+    qc.invalidateQueries(["racks-page"]);
+  };
+
+  const complete = async () => {
+    await base44.entities.CablingRequest.update(r.id, { status: "completed" });
+    for (const c of connections) {
+      await base44.entities.Connection.update(c.id, { status: "verified" });
+    }
+    toast({ title: "Request completed" });
+    qc.invalidateQueries(["request-detail", id]);
+    qc.invalidateQueries(["requests-page"]);
+  };
+
+  const createWorkOrder = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      const number = nextOrderNumber(data?.allWO || []);
+      await base44.entities.WorkOrder.create({
+        order_number: number,
+        request_id: r.id,
+        technician: fd.get("technician"),
+        status: "assigned",
+        due_date: fd.get("due_date") || "",
+        notes: fd.get("notes") || "",
+      });
+      toast({ title: "Work order created", description: number });
+      setWoOpen(false);
+      qc.invalidateQueries(["request-detail", id]);
+      qc.invalidateQueries(["work-orders-page"]);
+    } catch (err) { toast({ title: "Error", description: err.message, variant: "destructive" }); }
+  };
+
+  const printLabels = () => {
+    const labels = connections.map((c) => c.label).join("\n");
+    const win = window.open("", "_blank");
+    if (!win) { toast({ title: "Allow popups to print labels" }); return; }
+    win.document.write(`<html><head><title>Cable Labels — ${r.request_number}</title>
+    <style>
+      @page { size: 40mm 12mm; margin: 0; }
+      body { font-family: 'Courier New', monospace; }
+      .label { width: 40mm; height: 12mm; display: flex; align-items: center; justify-content: center; font-size: 8px; border: 1px solid #999; page-break-after: always; text-align:center; }
+    </style></head><body>
+    ${connections.map((c) => `<div class="label">${c.label}</div>`).join("")}
+    </body></html>`);
+    win.document.close();
+    win.print();
+  };
+
+  return (
+    <div className="space-y-6">
+      <Link to="/requests" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
+        <ArrowLeft className="w-4 h-4" /> Back to requests
+      </Link>
+
+      {/* Header */}
+      <div className="tech-card rounded-xl p-6">
+        <div className="flex items-start justify-between gap-4 flex-wrap">
+          <div>
+            <div className="flex items-center gap-3">
+              <h1 className="text-xl font-semibold mono">{r.request_number}</h1>
+              <StatusBadge status={r.status} />
+            </div>
+            <p className="text-sm text-muted-foreground mt-1">{r.customer}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {r.status === "new" && (
+              <Button onClick={designPath} disabled={designing} className="bg-accent text-accent-foreground hover:bg-accent/90">
+                {designing ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Wand2 className="w-4 h-4 mr-1" />}
+                Auto-Design Path
+              </Button>
+            )}
+            {r.status === "designed" && (
+              <Button onClick={approve} variant="outline">
+                <CheckCircle2 className="w-4 h-4 mr-1" /> Approve
+              </Button>
+            )}
+            {(r.status === "approved" || r.status === "in_progress") && !woOpen && (
+              <Button onClick={() => setWoOpen(true)} variant="outline">
+                <User className="w-4 h-4 mr-1" /> Assign Work Order
+              </Button>
+            )}
+            {r.status === "approved" && (
+              <Button onClick={markInProgress} className="bg-accent text-accent-foreground hover:bg-accent/90">
+                Start Installation
+              </Button>
+            )}
+            {r.status === "in_progress" && (
+              <Button onClick={complete} className="bg-emerald-600 text-white hover:bg-emerald-700">
+                <CheckCircle2 className="w-4 h-4 mr-1" /> Complete
+              </Button>
+            )}
+            {connections.length > 0 && (
+              <Button onClick={printLabels} variant="ghost">
+                <Printer className="w-4 h-4 mr-1" /> Print Labels
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {woOpen && (
+          <form onSubmit={createWorkOrder} className="mt-4 rounded-lg border border-accent/20 bg-accent/5 p-4 grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-[11px] mono text-muted-foreground uppercase tracking-wider">Technician *</Label>
+              <Input name="technician" required placeholder="John Doe" />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-[11px] mono text-muted-foreground uppercase tracking-wider">Due Date</Label>
+              <Input name="due_date" type="date" />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-[11px] mono text-muted-foreground uppercase tracking-wider">Notes</Label>
+              <Input name="notes" placeholder="Special instructions" />
+            </div>
+            <div className="md:col-span-3 flex gap-2">
+              <Button type="submit" size="sm">Create Work Order</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setWoOpen(false)}>Cancel</Button>
+            </div>
+          </form>
+        )}
+      </div>
+
+      {/* Endpoints */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <EndpointCard title="A-End" rack={aRack} description={r.a_end_description} type={r.cable_type} />
+        <EndpointCard title="B-End" rack={bRack} description={r.b_end_description} type={r.cable_type} />
+      </div>
+
+      {/* Path visualization */}
+      <div className="tech-card rounded-xl p-6">
+        <h3 className="text-sm font-semibold mb-4 flex items-center gap-2">
+          <Wand2 className="w-4 h-4 text-accent" /> Designed Cabling Path
+        </h3>
+        {connections.length ? (
+          <div className="space-y-3">
+            {connections.sort((a, b) => a.sequence - b.sequence).map((c) => {
+              const fromPort = portMap[c.from_port_id];
+              const toPort = portMap[c.to_port_id];
+              const fromPanel = fromPort ? panelMap[fromPort.panel_id] : null;
+              const toPanel = toPort ? panelMap[toPort.panel_id] : null;
+              return (
+                <div key={c.id} className="rounded-lg border border-border bg-muted/10 p-4">
+                  <div className="flex items-center justify-between gap-4 flex-wrap">
+                    <div className="flex items-center gap-4 flex-1 min-w-0">
+                      <PortChip panel={fromPanel} port={fromPort} />
+                      <div className="flex flex-col items-center text-muted-foreground shrink-0">
+                        <ArrowRight className="w-4 h-4" />
+                        <span className="text-[10px] mono uppercase mt-0.5">{c.connection_type}</span>
+                      </div>
+                      <PortChip panel={toPanel} port={toPort} />
+                    </div>
+                    <StatusBadge status={c.status} />
+                  </div>
+                  <div className="mt-3 mono text-xs text-accent bg-accent/5 border border-accent/15 rounded px-3 py-2">
+                    {c.label}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="text-center py-10 text-muted-foreground">
+            <Wand2 className="w-8 h-8 mx-auto mb-2 opacity-40" />
+            <p className="text-sm">No path designed yet. Click "Auto-Design Path" to calculate connections.</p>
+          </div>
+        )}
+      </div>
+
+      {/* Work orders for this request */}
+      {(data?.workOrders || []).length > 0 && (
+        <div className="tech-card rounded-xl p-6">
+          <h3 className="text-sm font-semibold mb-4">Work Orders</h3>
+          <div className="space-y-2">
+            {data.workOrders.map((wo) => (
+              <Link key={wo.id} to="/work-orders" className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/40 transition-colors">
+                <div className="mono text-xs text-muted-foreground">{wo.order_number}</div>
+                <div className="flex-1">{wo.technician}</div>
+                {wo.due_date && <div className="text-[11px] mono text-muted-foreground flex items-center gap-1"><Calendar className="w-3 h-3" /> {wo.due_date}</div>}
+                <StatusBadge status={wo.status} />
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Meta */}
+      <div className="tech-card rounded-xl p-6">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+          <Meta label="Priority"><span className={`px-1.5 py-0.5 rounded text-[10px] mono uppercase ${PRIORITY_COLORS[r.priority]}`}>{r.priority}</span></Meta>
+          <Meta label="Cable Type"><span className="mono uppercase">{r.cable_type}</span></Meta>
+          <Meta label="Created"><span className="mono">{new Date(r.created_date).toLocaleDateString()}</span></Meta>
+          <Meta label="Status"><StatusBadge status={r.status} /></Meta>
+        </div>
+        {r.notes && <div className="mt-4 pt-4 border-t border-border text-sm text-muted-foreground">{r.notes}</div>}
+      </div>
+    </div>
+  );
+}
+
+function EndpointCard({ title, rack, description, type }) {
+  return (
+    <div className="tech-card rounded-xl p-5">
+      <div className="flex items-center justify-between mb-3">
+        <h4 className="text-[11px] mono text-muted-foreground uppercase tracking-widest">{title}</h4>
+        <span className="text-[10px] mono px-1.5 py-0.5 rounded bg-muted/40 text-muted-foreground uppercase">{type}</span>
+      </div>
+      <div className="mono text-lg font-semibold">{rack?.rack_code || "—"}</div>
+      <div className="text-xs text-muted-foreground mt-1">{rack?.row}{rack?.position ? `-${rack.position}` : ""} · {rack?.location}</div>
+      {description && <div className="text-sm text-muted-foreground mt-2 pt-2 border-t border-border">{description}</div>}
+    </div>
+  );
+}
+
+function PortChip({ panel, port }) {
+  return (
+    <div className="flex-1 min-w-0">
+      <div className="mono text-sm font-medium truncate">{panel?.panel_code || "—"}</div>
+      <div className="text-[11px] mono text-muted-foreground">Port {String(port?.port_number || 0).padStart(2, "0")}</div>
+    </div>
+  );
+}
+
+function Meta({ label, children }) {
+  return (
+    <div>
+      <div className="text-[10px] mono text-muted-foreground uppercase tracking-wider mb-1">{label}</div>
+      {children}
+    </div>
+  );
+}

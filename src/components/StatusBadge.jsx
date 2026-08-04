@@ -1,0 +1,35 @@
+import React from "react";
+
+export const STATUS_COLORS = {
+  new: "text-sky-400 bg-sky-500/10 border-sky-500/20",
+  designed: "text-violet-400 bg-violet-500/10 border-violet-500/20",
+  approved: "text-amber-400 bg-amber-500/10 border-amber-500/20",
+  in_progress: "text-blue-400 bg-blue-500/10 border-blue-500/20",
+  completed: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
+  cancelled: "text-zinc-400 bg-zinc-500/10 border-zinc-500/20",
+  assigned: "text-amber-400 bg-amber-500/10 border-amber-500/20",
+  on_hold: "text-zinc-400 bg-zinc-500/10 border-zinc-500/20",
+  available: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
+  reserved: "text-amber-400 bg-amber-500/10 border-amber-500/20",
+  used: "text-blue-400 bg-blue-500/10 border-blue-500/20",
+  faulty: "text-red-400 bg-red-500/10 border-red-500/20",
+  planned: "text-violet-400 bg-violet-500/10 border-violet-500/20",
+  installed: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
+  verified: "text-sky-400 bg-sky-500/10 border-sky-500/20",
+};
+
+export const PRIORITY_COLORS = {
+  low: "text-zinc-400 bg-zinc-500/10",
+  medium: "text-sky-400 bg-sky-500/10",
+  high: "text-amber-400 bg-amber-500/10",
+  critical: "text-red-400 bg-red-500/10",
+};
+
+export function StatusBadge({ status }) {
+  const cls = STATUS_COLORS[status] || "text-zinc-400 bg-zinc-500/10";
+  return (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] mono uppercase tracking-wider border ${cls}`}>
+      {status?.replace("_", " ")}
+    </span>
+  );
+}

@@ -1,0 +1,82 @@
+{
+  "name": "CablingRequest",
+  "type": "object",
+  "properties": {
+    "request_number": {
+      "type": "string",
+      "title": "Request Number",
+      "description": "Auto-generated e.g. CR-2026-001"
+    },
+    "customer": {
+      "type": "string",
+      "title": "Customer"
+    },
+    "a_end_rack_id": {
+      "type": "string",
+      "title": "A-End Rack",
+      "entity": "Rack",
+      "format": "uuid"
+    },
+    "a_end_description": {
+      "type": "string",
+      "title": "A-End Description",
+      "description": "Device / port info at A end"
+    },
+    "b_end_rack_id": {
+      "type": "string",
+      "title": "B-End Rack",
+      "entity": "Rack",
+      "format": "uuid"
+    },
+    "b_end_description": {
+      "type": "string",
+      "title": "B-End Description",
+      "description": "Device / port info at B end"
+    },
+    "cable_type": {
+      "type": "string",
+      "title": "Cable Type",
+      "enum": [
+        "fiber",
+        "copper"
+      ],
+      "default": "fiber"
+    },
+    "priority": {
+      "type": "string",
+      "title": "Priority",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "default": "medium"
+    },
+    "status": {
+      "type": "string",
+      "title": "Status",
+      "enum": [
+        "new",
+        "designed",
+        "approved",
+        "in_progress",
+        "completed",
+        "cancelled"
+      ],
+      "default": "new"
+    },
+    "notes": {
+      "type": "string",
+      "title": "Notes"
+    }
+  },
+  "required": [
+    "request_number",
+    "customer",
+    "a_end_rack_id",
+    "b_end_rack_id",
+    "cable_type",
+    "status"
+  ]
+}

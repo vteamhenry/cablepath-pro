@@ -1,0 +1,47 @@
+{
+  "name": "Panel",
+  "type": "object",
+  "properties": {
+    "panel_code": {
+      "type": "string",
+      "title": "Panel Code",
+      "description": "Unique identifier e.g. PP-A01-01"
+    },
+    "rack_id": {
+      "type": "string",
+      "title": "Rack",
+      "entity": "Rack",
+      "format": "uuid"
+    },
+    "name": {
+      "type": "string",
+      "title": "Panel Name"
+    },
+    "type": {
+      "type": "string",
+      "title": "Cable Type",
+      "enum": [
+        "fiber",
+        "copper"
+      ],
+      "default": "fiber"
+    },
+    "port_count": {
+      "type": "number",
+      "title": "Port Count",
+      "default": 24
+    },
+    "u_position": {
+      "type": "string",
+      "title": "U Position",
+      "description": "Rack unit position"
+    }
+  },
+  "required": [
+    "panel_code",
+    "rack_id",
+    "name",
+    "type",
+    "port_count"
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "name": "WorkOrder",
+  "type": "object",
+  "properties": {
+    "order_number": {
+      "type": "string",
+      "title": "Order Number",
+      "description": "Auto-generated e.g. WO-2026-001"
+    },
+    "request_id": {
+      "type": "string",
+      "title": "Cabling Request",
+      "entity": "CablingRequest",
+      "format": "uuid"
+    },
+    "technician": {
+      "type": "string",
+      "title": "Assigned Technician"
+    },
+    "status": {
+      "type": "string",
+      "title": "Status",
+      "enum": [
+        "assigned",
+        "in_progress",
+        "completed",
+        "on_hold"
+      ],
+      "default": "assigned"
+    },
+    "due_date": {
+      "type": "string",
+      "title": "Due Date",
+      "format": "date"
+    },
+    "notes": {
+      "type": "string",
+      "title": "Notes"
+    }
+  },
+  "required": [
+    "order_number",
+    "request_id",
+    "technician",
+    "status"
+  ]
+}

@@ -1,0 +1,286 @@
+import React, { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { base44 } from "@/api/base44Client";
+import { PageHeader } from "@/pages/Dashboard";
+import { portUtilization, StatusBadge } from "@/lib/cabling";
+import { Plus, Server, ChevronDown, ChevronRight, Trash2, Cable } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger,
+} from "@/components/ui/dialog";
+import { toast } from "@/components/ui/use-toast";
+
+export default function Racks() {
+  const [expanded, setExpanded] = useState(null);
+  const [addRackOpen, setAddRackOpen] = useState(false);
+  const [addPanelFor, setAddPanelFor] = useState(null);
+  const qc = useQueryClient();
+
+  const { data, isLoading } = useQuery({
+    queryKey: ["racks-page"],
+    queryFn: async () => {
+      const [racks, panels, ports] = await Promise.all([
+        base44.entities.Rack.list(),
+        base44.entities.Panel.list(),
+        base44.entities.Port.list(1000),
+      ]);
+      return { racks, panels, ports };
+    },
+  });
+
+  const refresh = () => qc.invalidateQueries(["racks-page"]);
+
+  const createRack = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const rack_code = fd.get("rack_code")?.trim();
+    if (!rack_code) return;
+    try {
+      await base44.entities.Rack.create({
+        rack_code,
+        row: fd.get("row") || "",
+        position: fd.get("position") || "",
+        location: fd.get("location") || "Floor 1",
+        description: fd.get("description") || "",
+      });
+      toast({ title: "Rack created" });
+      setAddRackOpen(false);
+      refresh();
+    } catch (err) { toast({ title: "Error", description: err.message, variant: "destructive" }); }
+  };
+
+  const createPanel = async (e, rackId) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const panel_code = fd.get("panel_code")?.trim();
+    if (!panel_code) return;
+    const port_count = Number(fd.get("port_count") || 24);
+    try {
+      const panel = await base44.entities.Panel.create({
+        panel_code,
+        rack_id: rackId,
+        name: fd.get("name") || panel_code,
+        type: fd.get("type") || "fiber",
+        port_count,
+        u_position: fd.get("u_position") || "",
+      });
+      // Auto-generate ports
+      const ports = Array.from({ length: port_count }, (_, i) => ({
+        panel_id: panel.id,
+        port_number: i + 1,
+        status: "available",
+      }));
+      await base44.entities.Port.bulkCreate(ports);
+      toast({ title: "Panel created", description: `${port_count} ports initialized` });
+      setAddPanelFor(null);
+      refresh();
+    } catch (err) { toast({ title: "Error", description: err.message, variant: "destructive" }); }
+  };
+
+  const deleteRack = async (rack) => {
+    const rackPanels = (data?.panels || []).filter((p) => p.rack_id === rack.id);
+    const panelIds = rackPanels.map((p) => p.id);
+    const rackPorts = (data?.ports || []).filter((p) => panelIds.includes(p.panel_id));
+    try {
+      if (rackPorts.length) await base44.entities.Port.deleteMany({ panel_id: { $in: panelIds } });
+      if (rackPanels.length) await base44.entities.Panel.deleteMany({ rack_id: rack.id });
+      await base44.entities.Rack.delete(rack.id);
+      toast({ title: "Rack deleted" });
+      refresh();
+    } catch (err) { toast({ title: "Error", description: err.message, variant: "destructive" }); }
+  };
+
+  const deletePanel = async (panel) => {
+    try {
+      await base44.entities.Port.deleteMany({ panel_id: panel.id });
+      await base44.entities.Panel.delete(panel.id);
+      toast({ title: "Panel deleted" });
+      refresh();
+    } catch (err) { toast({ title: "Error", description: err.message, variant: "destructive" }); }
+  };
+
+  if (isLoading) return <div className="h-8 w-48 bg-muted/40 rounded animate-pulse" />;
+
+  const { racks, panels, ports } = data;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Racks & Panels"
+        subtitle="Physical infrastructure inventory"
+        action={
+          <Dialog open={addRackOpen} onOpenChange={setAddRackOpen}>
+            <DialogTrigger asChild>
+              <Button size="sm" className="bg-accent text-accent-foreground hover:bg-accent/90">
+                <Plus className="w-4 h-4 mr-1" /> Add Rack
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="bg-card border-border">
+              <DialogHeader>
+                <DialogTitle>New Rack</DialogTitle>
+              </DialogHeader>
+              <form onSubmit={createRack} className="space-y-3">
+                <Field label="Rack Code *"><Input name="rack_code" placeholder="R-A01" className="mono" required /></Field>
+                <Field label="Row"><Input name="row" placeholder="A" className="mono" /></Field>
+                <Field label="Position"><Input name="position" placeholder="01" className="mono" /></Field>
+                <Field label="Location"><Input name="location" placeholder="Floor 1" defaultValue="Floor 1" className="mono" /></Field>
+                <Field label="Description"><Input name="description" placeholder="Edge switch row" /></Field>
+                <DialogFooter>
+                  <Button type="submit">Create Rack</Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
+        }
+      />
+
+      <div className="space-y-3">
+        {racks.length ? racks.map((rack) => {
+          const rackPanels = panels.filter((p) => p.rack_id === rack.id);
+          const rackPortIds = rackPanels.flatMap((p) => ports.filter((po) => po.panel_id === p.id).map((po) => po.id));
+          const rackPorts = ports.filter((po) => rackPortIds.includes(po.id));
+          const util = portUtilization(rackPorts);
+          const isOpen = expanded === rack.id;
+          return (
+            <div key={rack.id} className="tech-card rounded-xl overflow-hidden">
+              <button
+                onClick={() => setExpanded(isOpen ? null : rack.id)}
+                className="w-full flex items-center gap-4 px-5 py-4 hover:bg-muted/30 transition-colors text-left"
+              >
+                {isOpen ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
+                <div className="w-10 h-10 rounded-lg bg-accent/10 border border-accent/20 flex items-center justify-center">
+                  <Server className="w-4 h-4 text-accent" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-3">
+                    <span className="mono font-semibold">{rack.rack_code}</span>
+                    <span className="text-muted-foreground text-sm">·</span>
+                    <span className="text-sm text-muted-foreground">{rack.row}{rack.position ? `-${rack.position}` : ""}</span>
+                  </div>
+                  <div className="text-[11px] mono text-muted-foreground mt-0.5">{rackPanels.length} panels · {rackPorts.length} ports · {rack.location}</div>
+                </div>
+                <div className="flex items-center gap-4">
+                  <UtilBar util={util} />
+                  <span className="mono text-sm text-muted-foreground">{util.pct}%</span>
+                </div>
+              </button>
+
+              {isOpen && (
+                <div className="border-t border-border px-5 py-4 space-y-3 bg-muted/10">
+                  {rackPanels.length ? rackPanels.map((panel) => {
+                    const panelPorts = ports.filter((p) => p.panel_id === panel.id).sort((a, b) => a.port_number - b.port_number);
+                    const putil = portUtilization(panelPorts);
+                    return (
+                      <div key={panel.id} className="rounded-lg border border-border bg-card/50 overflow-hidden">
+                        <div className="flex items-center gap-3 px-4 py-2.5 border-b border-border">
+                          <Cable className="w-3.5 h-3.5 text-muted-foreground" />
+                          <span className="mono text-sm font-medium">{panel.panel_code}</span>
+                          <span className="text-xs text-muted-foreground">{panel.name}</span>
+                          <StatusBadge status={panel.type} />
+                          <div className="flex-1" />
+                          <span className="text-[11px] mono text-muted-foreground">{putil.available}/{putil.total} free</span>
+                          <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-red-400" onClick={() => deletePanel(panel)}>
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
+                        </div>
+                        <PortGrid ports={panelPorts} />
+                      </div>
+                    );
+                  }) : (
+                    <p className="text-sm text-muted-foreground px-4 py-3">No panels in this rack.</p>
+                  )}
+
+                  <AddPanelForm rack={rack} onSubmit={(e) => createPanel(e, rack.id)} open={addPanelFor === rack.id} setOpen={(o) => setAddPanelFor(o ? rack.id : null)} />
+                  <div className="flex justify-between">
+                    <Button size="sm" variant="outline" onClick={() => setAddPanelFor(rack.id)}>
+                      <Plus className="w-3.5 h-3.5 mr-1" /> Add Panel
+                    </Button>
+                    <Button size="sm" variant="ghost" className="text-red-400 hover:text-red-300" onClick={() => deleteRack(rack)}>
+                      <Trash2 className="w-3.5 h-3.5 mr-1" /> Delete Rack
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        }) : (
+          <div className="tech-card rounded-xl p-12 text-center text-muted-foreground">
+            <Server className="w-10 h-10 mx-auto mb-3 opacity-40" />
+            <p className="text-sm">No racks yet. Add your first rack to get started.</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PortGrid({ ports }) {
+  return (
+    <div className="p-4 grid grid-cols-12 sm:grid-cols-16 md:grid-cols-24 gap-1.5">
+      {ports.map((p) => (
+        <div
+          key={p.id}
+          title={`Port ${p.port_number} — ${p.status}`}
+          className={`aspect-square rounded text-[9px] mono flex items-center justify-center border ${
+            p.status === "available" ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400" :
+            p.status === "used" ? "bg-blue-500/15 border-blue-500/25 text-blue-400" :
+            p.status === "reserved" ? "bg-amber-500/15 border-amber-500/25 text-amber-400" :
+            "bg-red-500/15 border-red-500/25 text-red-400"
+          }`}
+        >
+          {String(p.port_number).padStart(2, "0")}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function UtilBar({ util }) {
+  const segments = [
+    { w: util.used, color: "bg-blue-500" },
+    { w: util.reserved, color: "bg-amber-500" },
+    { w: util.faulty, color: "bg-red-500" },
+  ];
+  return (
+    <div className="w-28 h-2 rounded-full bg-muted/40 overflow-hidden flex">
+      {segments.map((s, i) => s.w > 0 && (
+        <div key={i} className={s.color} style={{ width: `${(s.w / util.total) * 100}%` }} />
+      ))}
+    </div>
+  );
+}
+
+function AddPanelForm({ onSubmit, open, setOpen }) {
+  if (!open) return null;
+  return (
+    <form onSubmit={onSubmit} className="rounded-lg border border-accent/20 bg-accent/5 p-4 space-y-3">
+      <div className="text-xs mono text-accent uppercase tracking-wider">New Panel</div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <Field label="Panel Code *"><Input name="panel_code" placeholder="PP-A01-01" className="mono" required /></Field>
+        <Field label="Name"><Input name="name" placeholder="Fiber Patch Panel" /></Field>
+        <Field label="Type">
+          <select name="type" className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono">
+            <option value="fiber">fiber</option>
+            <option value="copper">copper</option>
+          </select>
+        </Field>
+        <Field label="Port Count"><Input name="port_count" type="number" defaultValue="24" className="mono" /></Field>
+      </div>
+      <div className="flex gap-2">
+        <Button type="submit" size="sm">Create Panel & Ports</Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+      </div>
+    </form>
+  );
+}
+
+function Field({ label, children }) {
+  return (
+    <div className="space-y-1.5">
+      <Label className="text-[11px] mono text-muted-foreground uppercase tracking-wider">{label}</Label>
+      {children}
+    </div>
+  );
+}
