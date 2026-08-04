@@ -1,5 +1,6 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 import * as XLSX from 'npm:xlsx@0.18.5';
+import { mapCableType, rowOf, listAll } from "../../shared/importUtils.ts";
 
 // Parses a port code like "MM4AB05U53P01" given its rack code "AB05".
 // Returns { uPosition: "U53", portNumber: 1 }.
@@ -21,13 +22,6 @@ function parseConnection(conn) {
   return { cable: parts[0], srcRack: parts[1], dstRack: parts[parts.length - 1] };
 }
 
-function mapCableType(ct) {
-  const s = String(ct || "").toUpperCase().trim();
-  if (s.startsWith("C6A") || s.startsWith("C6") || s.startsWith("C5") || s.startsWith("C7") || s.startsWith("C8") || s.includes("CAT") || s.includes("COP") || s.includes("CU") || s.includes("ETH") || s.includes("UTP")) return "c6a_copper";
-  if (s.startsWith("SM") || s.includes("SMF") || s.includes("SINGLE")) return "sm_fiber";
-  return "mm_fiber";
-}
-
 // "Rear"/"Front" (any case) -> "rear"/"front"; blank -> "front".
 function normalizeFace(f) {
   const s = String(f || "").toLowerCase().trim();
@@ -40,24 +34,6 @@ function dominantFace(faces) {
   if (!entries.length) return "front";
   entries.sort((a, b) => b[1] - a[1]);
   return entries[0][0];
-}
-
-function rowOf(code) {
-  const m = String(code).match(/^([A-Za-z]+)(\d+)$/);
-  return m ? { row: m[1], position: m[2] } : { row: code, position: "" };
-}
-
-async function listAll(entity, limit = 10000) {
-  const out = [];
-  let skip = 0;
-  while (true) {
-    const batch = await entity.list(limit, limit, skip);
-    out.push(...batch);
-    if (batch.length < limit) break;
-    skip += limit;
-    if (skip > 50000) break;
-  }
-  return out;
 }
 
 export default async function(req) {

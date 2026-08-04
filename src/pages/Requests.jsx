@@ -4,15 +4,17 @@ import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
 import { StatusBadge, PRIORITY_COLORS, EnvBadge, ENVIRONMENTS, cableTypeLabel } from "@/lib/cabling";
-import { Plus, Search, ArrowRight, Cable, Pencil, Trash2 } from "lucide-react";
+import { Plus, Search, ArrowRight, Cable, Pencil, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/use-toast";
 import RequestFormDialog from "@/components/RequestFormDialog";
+import ImportRequestsDialog from "@/components/ImportRequestsDialog";
 import ConfirmDialog from "@/components/ConfirmDialog";
 
 export default function Requests() {
   const [addOpen, setAddOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -101,9 +103,14 @@ export default function Requests() {
         title="Connection Requests"
         subtitle="Customer requirements from A-end to B-end"
         action={
-          <Button size="sm" className="bg-accent text-accent-foreground hover:bg-accent/90" onClick={() => setAddOpen(true)}>
-            <Plus className="w-4 h-4 mr-1" /> New Request
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="w-4 h-4 mr-1" /> Import
+            </Button>
+            <Button size="sm" className="bg-accent text-accent-foreground hover:bg-accent/90" onClick={() => setAddOpen(true)}>
+              <Plus className="w-4 h-4 mr-1" /> New Request
+            </Button>
+          </div>
         }
       />
 
@@ -122,6 +129,11 @@ export default function Requests() {
         description={deleteTarget ? `This will permanently delete ${deleteTarget.request_number} and release its assigned cables/ports.` : ""}
         busy={deleting}
         onConfirm={deleteRequest}
+      />
+      <ImportRequestsDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        onSaved={refresh}
       />
 
       {/* Filters */}
