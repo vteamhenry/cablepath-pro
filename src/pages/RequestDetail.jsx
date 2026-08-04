@@ -30,9 +30,12 @@ export default function RequestDetail() {
     queryFn: async () => {
       const fetchAll = async (entity, size = 2000) => {
         const out = []; let skip = 0;
+        const seen = new Set();
         while (true) {
-          const batch = await entity.list(size, size, skip);
-          out.push(...batch);
+          const batch = await entity.list("-created_date", size, skip);
+          for (const item of batch) {
+            if (!seen.has(item.id)) { seen.add(item.id); out.push(item); }
+          }
           if (batch.length < size) break;
           skip += size; if (skip > 20000) break;
         }
