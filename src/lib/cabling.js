@@ -94,6 +94,7 @@ export async function designCablingPath({ request, panels, ports, connections = 
   for (const c of installed) {
     const fp = portById[c.from_port_id], tp = portById[c.to_port_id];
     if (!fp || !tp) continue;
+    if (fp.status === "faulty" || tp.status === "faulty") continue;
     const fpPanel = panelById[fp.panel_id], tpPanel = panelById[tp.panel_id];
     if (!fpPanel || !tpPanel) continue;
     if (fpPanel.type !== request.cable_type || tpPanel.type !== request.cable_type) continue;
@@ -101,10 +102,15 @@ export async function designCablingPath({ request, panels, ports, connections = 
     (adj[tp.id] = adj[tp.id] || []).push({ to: fp.id, conn: c });
   }
 
-  const aStartPorts = ports.filter((p) => {
-    const panel = panelById[p.panel_id];
-    return panel && panel.rack_id === request.a_end_rack_id && panel.type === request.cable_type;
-  });
+  // Start from the lowest-numbered non-faulty A-end port that is an endpoint of an
+  // unassigned installed cable — these are the only ports that can reach B.
+  const aStartPorts = ports
+    .filter((p) => {
+      const panel = panelById[p.panel_id];
+      return panel && panel.rack_id === request.a_end_rack_id && panel.type === request.cable_type && p.status !== "faulty";
+    })
+    .sort((a, b) => a.port_number - b.port_number)
+    .filter((p) => adj[p.id] && adj[p.id].length);
   const isBPort = (portId) => {
     const p = portById[portId];
     if (!p) return false;
