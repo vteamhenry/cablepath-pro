@@ -30,22 +30,30 @@ export default function Racks() {
   const { data, isLoading } = useQuery({
     queryKey: ["racks-page"],
     queryFn: async () => {
-      const fetchAllPorts = async () => {
+      // Paginate every entity with a stable (no-sort) order AND client-side id
+      // dedup. The previous Port.list(2000, 2000, skip) passed a number as the
+      // sort argument and deduped nothing, so overlapping skip-pages injected the
+      // same port record multiple times — which is why every port number
+      // rendered twice in the grid (the DB itself had no duplicates).
+      const fetchAllStable = async (entity, size = 2000) => {
         const out = [];
+        const seen = new Set();
         let skip = 0;
         while (true) {
-          const batch = await base44.entities.Port.list(2000, 2000, skip);
-          out.push(...batch);
-          if (batch.length < 2000) break;
-          skip += 2000;
-          if (skip > 20000) break;
+          const batch = await entity.list(null, size, skip);
+          for (const it of batch) {
+            if (!seen.has(it.id)) { seen.add(it.id); out.push(it); }
+          }
+          if (batch.length < size) break;
+          skip += size;
+          if (skip > 40000) break;
         }
         return out;
       };
       const [racks, panels, ports] = await Promise.all([
-        base44.entities.Rack.list(),
-        base44.entities.Panel.list(),
-        fetchAllPorts(),
+        fetchAllStable(base44.entities.Rack, 1000),
+        fetchAllStable(base44.entities.Panel, 1000),
+        fetchAllStable(base44.entities.Port, 2000),
       ]);
       return { racks, panels, ports };
     },
