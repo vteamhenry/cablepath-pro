@@ -77,6 +77,11 @@
     "notes": {
       "type": "string",
       "title": "Notes"
+    },
+    "import_data": {
+      "type": "string",
+      "title": "Import Data",
+      "description": "JSON of the original import row, kept for round-trip export"
     }
   },
   "required": [

@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
 import { StatusBadge, PRIORITY_COLORS, EnvBadge, ENVIRONMENTS, cableTypeLabel } from "@/lib/cabling";
-import { Plus, Search, ArrowRight, Cable, Pencil, Trash2, Upload } from "lucide-react";
+import { Plus, Search, ArrowRight, Cable, Pencil, Trash2, Upload, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/use-toast";
@@ -21,7 +21,34 @@ export default function Requests() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [envFilter, setEnvFilter] = useState("all");
+  const [exporting, setExporting] = useState(false);
   const qc = useQueryClient();
+
+  const exportRequests = async () => {
+    setExporting(true);
+    try {
+      const res = await base44.functions.invoke("exportConnectionRequests", {});
+      const data = res.data || res;
+      if (data?.error) throw new Error(data.error);
+      const binary = atob(data.file);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = data.filename || "connection-requests.xlsx";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast({ title: "Export ready", description: `${data.count ?? 0} requests exported` });
+    } catch (err) {
+      toast({ title: "Export failed", description: err.message, variant: "destructive" });
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const { data, isLoading } = useQuery({
     queryKey: ["requests-page"],
@@ -104,6 +131,9 @@ export default function Requests() {
         subtitle="Customer requirements from A-end to B-end"
         action={
           <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={exportRequests} disabled={exporting}>
+              <Download className="w-4 h-4 mr-1" /> Export
+            </Button>
             <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
               <Upload className="w-4 h-4 mr-1" /> Import
             </Button>

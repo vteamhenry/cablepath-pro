@@ -56,9 +56,13 @@ function extractFields(row) {
 function fmtDate(d) {
   if (!d) return "";
   if (typeof d === "number") {
-    // Excel serial date (days since 1899-12-30)
-    const ms = Math.round((d - 25569) * 86400 * 1000);
-    return new Date(ms).toISOString().slice(0, 10);
+    // Excel serial dates fall roughly between 30000 and 60000; the sample file
+    // uses plain integers like 20250905, which we return as-is.
+    if (d > 30000 && d < 60000) {
+      const ms = Math.round((d - 25569) * 86400 * 1000);
+      return new Date(ms).toISOString().slice(0, 10);
+    }
+    return String(d);
   }
   return String(d);
 }
@@ -131,16 +135,20 @@ export default async function(req) {
       racksCreated = created.length;
     }
 
-    // ---- Dedup by request_number ----
+    // ---- Existing requests by number (for update-on-duplicate) ----
     const existingReqs = await listAll(admin.entities.CablingRequest);
-    const existingNumbers = new Set();
-    existingReqs.forEach((r) => { if (r.request_number) existingNumbers.add(r.request_number); });
+    const existingByNumber = {};
+    existingReqs.forEach((r) => { if (r.request_number) existingByNumber[r.request_number] = r; });
 
     const toCreate = [];
-    const pathByIndex = []; // designed hop labels per toCreate entry
+    const pathByCreate = [];   // hop labels aligned with toCreate
+    const toUpdate = [];
+    const pathByUpdate = [];   // hop labels aligned with toUpdate
+    const seenInBatch = new Set();
     let skippedNoRack = 0;
-    let duplicates = 0;
     let rowsSkipped = 0;
+    let duplicatesSkipped = 0;
+    let requestsUpdated = 0;
 
     for (const row of rows) {
       const f = extractFields(row);
@@ -152,16 +160,14 @@ export default async function(req) {
       if (!aId || !bId) { skippedNoRack++; continue; }
 
       const requestNumber = f.uniqId ? String(f.uniqId).trim() : `IMP-${Date.now()}-${toCreate.length}`;
-      if (existingNumbers.has(requestNumber)) { duplicates++; continue; }
-      existingNumbers.add(requestNumber);
+      if (seenInBatch.has(requestNumber)) { duplicatesSkipped++; continue; }
+      seenInBatch.add(requestNumber);
 
       const env = mapEnv(f.locA || f.locB);
       const cableType = mapCableType(f.cableA);
       const aDesc = buildDescription(f.hostA, f.ifA, f.ruA, f.brandA, f.modelA);
       const bDesc = buildDescription(f.hostB, f.ifB, f.ruB);
-      const hops = (f.panelConns || [])
-        .map((h) => String(h || "").trim())
-        .filter(Boolean);
+      const hops = (f.panelConns || []).map((h) => String(h || "").trim()).filter(Boolean);
       const hasPath = hops.length > 0;
 
       const noteParts = [];
@@ -171,10 +177,26 @@ export default async function(req) {
       if (f.connA) noteParts.push(`Connector:${String(f.connA).trim()}`);
       if (f.speed) noteParts.push(`Speed:${String(f.speed).trim()}`);
       if (hasPath) noteParts.push(`Path:${hops.join(" > ")}`);
-      if (f.aEndLabel) noteParts.push(`A-Label:${String(f.aEndLabel).replace(/\s+/g, " ").trim().slice(0, 160)}`);
 
-      toCreate.push({
-        request_number: requestNumber,
+      // Raw import row, kept for a faithful round-trip export.
+      const importData = JSON.stringify({
+        uniqId: f.uniqId || "",
+        requestDate: f.requestDate ?? "",
+        locA: f.locA || "",
+        locB: f.locB || "",
+        platform: f.platform || "",
+        rackA: aCode, ruA: f.ruA || "",
+        brandA: f.brandA || "", modelA: f.modelA || "",
+        hostA: f.hostA || "", ifA: f.ifA || "",
+        cableA: f.cableA || "", connA: f.connA || "", speed: f.speed || "",
+        rackB: bCode, ruB: f.ruB || "",
+        hostB: f.hostB || "", ifB: f.ifB || "",
+        panelConns: hops,
+        aEndLabel: f.aEndLabel || "",
+        bEndLabel: f.bEndLabel || "",
+      });
+
+      const payload = {
         environment: env,
         a_end_rack_id: aId,
         a_end_description: aDesc,
@@ -184,8 +206,17 @@ export default async function(req) {
         priority: "medium",
         status: hasPath ? "designed" : "new",
         notes: noteParts.join(" · "),
-      });
-      pathByIndex.push(hops);
+        import_data: importData,
+      };
+
+      const existing = existingByNumber[requestNumber];
+      if (existing) {
+        toUpdate.push({ id: existing.id, request_number: requestNumber, ...payload });
+        pathByUpdate.push(hops);
+      } else {
+        toCreate.push({ request_number: requestNumber, ...payload });
+        pathByCreate.push(hops);
+      }
     }
 
     let requestsCreated = 0;
@@ -199,26 +230,54 @@ export default async function(req) {
       }
     }
 
+    if (toUpdate.length) {
+      for (let i = 0; i < toUpdate.length; i += 500) {
+        const chunk = toUpdate.slice(i, i + 500);
+        await admin.entities.CablingRequest.bulkUpdate(chunk);
+      }
+    }
+    requestsUpdated = toUpdate.length;
+
     // ---- Assign designed paths to installed backbone connections ----
-    let designedPaths = 0;
+    const designed = [];
+    for (let i = 0; i < createdReqs.length; i++) {
+      if (pathByCreate[i] && pathByCreate[i].length) designed.push({ req: createdReqs[i], hops: pathByCreate[i] });
+    }
+    for (let i = 0; i < toUpdate.length; i++) {
+      if (pathByUpdate[i] && pathByUpdate[i].length) designed.push({ req: toUpdate[i], hops: pathByUpdate[i] });
+    }
+
+    let designedPaths = designed.length;
     let connectionsAssigned = 0;
     let hopsUnmatched = 0;
     let hopsTaken = 0;
     let portsMarkedUsed = 0;
 
-    const designed = [];
-    for (let i = 0; i < createdReqs.length; i++) {
-      if (pathByIndex[i] && pathByIndex[i].length) {
-        designed.push({ req: createdReqs[i], hops: pathByIndex[i] });
-      }
-    }
-    designedPaths = designed.length;
-
     if (designed.length) {
+      const updatedReqIds = new Set(toUpdate.map((u) => u.id));
       const allConns = await listAll(admin.entities.Connection, 5000);
+
+      // Release connections previously assigned to requests we are updating,
+      // so their redesigned path can claim the correct segments.
+      if (updatedReqIds.size) {
+        const releaseUpdates = [];
+        for (const c of allConns) {
+          if (c.request_id && updatedReqIds.has(c.request_id)) {
+            releaseUpdates.push({ id: c.id, request_id: null, status: "planned" });
+            c.request_id = null;
+            c.status = "planned";
+          }
+        }
+        for (let i = 0; i < releaseUpdates.length; i += 500) {
+          await admin.entities.Connection.bulkUpdate(releaseUpdates.slice(i, i + 500));
+        }
+      }
+
+      // label -> connections still available (not held by another request).
       const labelToConns = {};
       for (const c of allConns) {
         if (!c.label) continue;
+        if (c.request_id && !updatedReqIds.has(c.request_id)) continue;
         (labelToConns[c.label] = labelToConns[c.label] || []).push(c);
       }
 
@@ -230,12 +289,8 @@ export default async function(req) {
           if (!conns || !conns.length) { hopsUnmatched++; return; }
           for (const c of conns) {
             if (c.request_id) { hopsTaken++; continue; }
-            connUpdates.push({
-              id: c.id,
-              request_id: req.id,
-              sequence: idx + 1,
-              status: "installed",
-            });
+            connUpdates.push({ id: c.id, request_id: req.id, sequence: idx + 1, status: "installed" });
+            c.request_id = req.id; // in-memory guard against double-assignment
             connectionsAssigned++;
             if (c.from_port_id) portUpdatesMap[c.from_port_id] = { id: c.from_port_id, status: "used" };
             if (c.to_port_id) portUpdatesMap[c.to_port_id] = { id: c.to_port_id, status: "used" };
@@ -258,7 +313,8 @@ export default async function(req) {
       rowsSkipped,
       racksCreated,
       requestsCreated,
-      duplicatesSkipped: duplicates,
+      requestsUpdated,
+      duplicatesSkipped,
       skippedNoRack,
       designedPaths,
       connectionsAssigned,

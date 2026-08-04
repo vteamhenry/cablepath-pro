@@ -64,12 +64,13 @@ export default function ImportRequestsDialog({ open, onOpenChange, onSaved }) {
           <div className="space-y-3">
             <Stat label="Rows parsed" value={result.rowsParsed} />
             <Stat label="Requests created" value={result.requestsCreated} />
+            <Stat label="Requests updated" value={result.requestsUpdated} />
             <Stat label="Designed paths" value={result.designedPaths} />
             <Stat label="Connections assigned" value={result.connectionsAssigned} />
             <Stat label="Hops unmatched" value={result.hopsUnmatched} />
             <Stat label="Hops already taken" value={result.hopsTaken} />
             <Stat label="Ports marked used" value={result.portsMarkedUsed} />
-            <Stat label="Duplicates skipped" value={result.duplicatesSkipped} />
+            <Stat label="In-file duplicates skipped" value={result.duplicatesSkipped} />
             <Stat label="Rows without rack" value={result.rowsSkipped + result.skippedNoRack} />
             <Stat label="Racks auto-created" value={result.racksCreated} />
           </div>
