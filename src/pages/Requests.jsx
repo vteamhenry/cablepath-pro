@@ -12,9 +12,12 @@ import RequestFormDialog from "@/components/RequestFormDialog";
 import ImportRequestsDialog from "@/components/ImportRequestsDialog";
 import ConfirmDialog from "@/components/ConfirmDialog";
 
-const hostOf = (desc) => {
-  const s = String(desc || "").trim();
-  return s ? s.split(/\s+/)[0] : "";
+const descLabel = (desc) => {
+  const toks = String(desc || "").trim().split(/\s+/);
+  if (!toks.length || !toks[0]) return "";
+  const host = toks[0];
+  const port = toks[1] && !/^[[(]/.test(toks[1]) ? toks[1] : "";
+  return port ? `${host} ${port}` : host;
 };
 
 export default function Requests() {
@@ -234,9 +237,9 @@ export default function Requests() {
                     {r.request_date && (<><span className="text-border">·</span><span>{r.request_date}</span></>)}
                   </div>
                   <div className="flex items-center gap-2 mt-0.5 text-[11px] mono text-foreground/75 min-w-0">
-                    <span className="truncate">{hostOf(r.a_end_description) || "—"}</span>
+                    <span className="truncate">{descLabel(r.a_end_description) || "—"}</span>
                     <ArrowRight className="w-3 h-3 text-muted-foreground shrink-0" />
-                    <span className="truncate">{hostOf(r.b_end_description) || "—"}</span>
+                    <span className="truncate">{descLabel(r.b_end_description) || "—"}</span>
                   </div>
                 </div>
                 <StatusBadge status={r.status} />
