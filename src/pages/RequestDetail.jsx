@@ -393,7 +393,9 @@ function PortChip({ panel, port }) {
   return (
     <div className="flex-1 min-w-0">
       <div className="mono text-sm font-medium truncate">{panel?.panel_code || "—"}</div>
-      <div className="text-[11px] mono text-muted-foreground">Port {String(port?.port_number || 0).padStart(2, "0")}</div>
+      <div className="text-[11px] mono text-muted-foreground truncate">
+        {port?.label || `Port ${String(port?.port_number || 0).padStart(2, "0")}`}
+      </div>
     </div>
   );
 }
