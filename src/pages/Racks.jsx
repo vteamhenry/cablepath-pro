@@ -6,6 +6,7 @@ import { portUtilization, StatusBadge, EnvBadge, ENVIRONMENTS, CABLE_TYPES, Cabl
 import { Plus, Server, ChevronDown, ChevronRight, Trash2, Cable, Layers, FileSpreadsheet } from "lucide-react";
 import BulkPortStatusDialog from "@/components/BulkPortStatusDialog";
 import ImportMappingDialog from "@/components/ImportMappingDialog";
+import PortDetailDialog from "@/components/PortDetailDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,6 +23,7 @@ export default function Racks() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [envFilter, setEnvFilter] = useState("all");
+  const [selectedPort, setSelectedPort] = useState(null);
   const qc = useQueryClient();
 
   const { data, isLoading } = useQuery({
@@ -261,7 +263,7 @@ export default function Racks() {
                             <Trash2 className="w-3.5 h-3.5" />
                           </Button>
                         </div>
-                        <PortGrid ports={panelPorts} />
+                        <PortGrid ports={panelPorts} onPortClick={setSelectedPort} />
                       </div>
                     );
                   }) : (
@@ -308,18 +310,28 @@ export default function Racks() {
         ports={ports}
         onApply={bulkUpdatePorts}
       />
+
+      <PortDetailDialog
+        port={selectedPort}
+        panels={panels}
+        racks={racks}
+        ports={ports}
+        onClose={() => setSelectedPort(null)}
+      />
     </div>
   );
 }
 
-function PortGrid({ ports }) {
+function PortGrid({ ports, onPortClick }) {
   return (
     <div className="p-4 grid grid-cols-12 sm:grid-cols-16 md:grid-cols-24 gap-1.5">
       {ports.map((p) => (
-        <div
+        <button
           key={p.id}
-          title={`Port ${p.port_number} — ${p.status}`}
-          className={`aspect-square rounded text-[9px] mono flex items-center justify-center border ${
+          type="button"
+          onClick={() => onPortClick?.(p)}
+          title={`Port ${p.port_number} — ${p.status} (click for details)`}
+          className={`aspect-square rounded text-[9px] mono flex items-center justify-center border cursor-pointer hover:ring-1 hover:ring-accent/60 transition ${
             p.status === "available" ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400" :
             p.status === "used" ? "bg-blue-500/15 border-blue-500/25 text-blue-400" :
             p.status === "reserved" ? "bg-amber-500/15 border-amber-500/25 text-amber-400" :
@@ -327,7 +339,7 @@ function PortGrid({ ports }) {
           }`}
         >
           {String(p.port_number).padStart(2, "0")}
-        </div>
+        </button>
       ))}
     </div>
   );
