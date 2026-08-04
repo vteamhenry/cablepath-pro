@@ -22,8 +22,8 @@ function parseConnection(conn) {
 }
 
 function mapCableType(ct) {
-  const s = String(ct || "").toUpperCase();
-  if (s.includes("COP") || s.includes("CU") || s.includes("CAT") || s.includes("ETH")) return "copper";
+  const s = String(ct || "").toUpperCase().trim();
+  if (s.startsWith("C6A") || s.startsWith("C6") || s.startsWith("C5") || s.startsWith("C7") || s.startsWith("C8") || s.includes("CAT") || s.includes("COP") || s.includes("CU") || s.includes("ETH")) return "copper";
   return "fiber";
 }
 
