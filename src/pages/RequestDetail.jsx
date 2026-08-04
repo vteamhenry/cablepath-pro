@@ -163,7 +163,7 @@ export default function RequestDetail() {
     <style>
       @page { size: 40mm 12mm; margin: 0; }
       body { font-family: 'Courier New', monospace; }
-      .label { width: 40mm; height: 12mm; display: flex; align-items: center; justify-content: center; font-size: 8px; border: 1px solid #999; page-break-after: always; text-align:center; }
+      .label { width: 40mm; height: 12mm; display: flex; align-items: center; justify-content: center; font-size: 8px; border: 1px solid hsl(var(--muted-foreground)); page-break-after: always; text-align:center; }
     </style></head><body>
     ${connections.map((c) => `<div class="label">${c.label}</div>`).join("")}
     </body></html>`);
