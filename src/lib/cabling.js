@@ -16,12 +16,13 @@ export async function designCablingPath({ request, panels, ports, connections = 
   const panelById = {}; panels.forEach((p) => (panelById[p.id] = p));
   const portById = {}; ports.forEach((p) => (portById[p.id] = p));
 
+  const ctLabel = cableTypeLabel(request.cable_type);
   const matchingPanels = panels.filter((p) => p.type === request.cable_type);
   const aPanels = matchingPanels.filter((p) => p.rack_id === request.a_end_rack_id);
   const bPanels = matchingPanels.filter((p) => p.rack_id === request.b_end_rack_id);
 
-  if (!aPanels.length) return { error: `No ${request.cable_type} panels found at A-end rack` };
-  if (!bPanels.length) return { error: `No ${request.cable_type} panels found at B-end rack` };
+  if (!aPanels.length) return { error: `No ${ctLabel} panels found at A-end rack` };
+  if (!bPanels.length) return { error: `No ${ctLabel} panels found at B-end rack` };
 
   const findAvailablePorts = (panelList, count) => {
     for (const panel of panelList) {
@@ -134,7 +135,7 @@ export async function designCablingPath({ request, panels, ports, connections = 
   }
 
   if (!best) {
-    return { error: `No installed ${request.cable_type} route found between A-end and B-end racks. Import the panel-to-panel mapping first.` };
+    return { error: `No installed ${ctLabel} route found between A-end and B-end racks. Import the panel-to-panel mapping first.` };
   }
 
   const outConnections = [];
@@ -194,4 +195,12 @@ export const ENVIRONMENTS = ["PRD", "UAT", "DR"];
 export const BRANDS = ["CommScope", "PANDUIT"];
 export const ENV_BRAND = { PRD: "CommScope", UAT: "PANDUIT", DR: "PANDUIT" };
 
-export { STATUS_COLORS, PRIORITY_COLORS, StatusBadge, ENV_COLORS, EnvBadge } from "@/components/StatusBadge";
+export const CABLE_TYPES = [
+  { value: "mm_fiber", label: "MM Fiber" },
+  { value: "sm_fiber", label: "SM Fiber" },
+  { value: "c6a_copper", label: "C6A Copper" },
+];
+
+export const cableTypeLabel = (v) => CABLE_TYPES.find((c) => c.value === v)?.label || v;
+
+export { STATUS_COLORS, PRIORITY_COLORS, StatusBadge, ENV_COLORS, EnvBadge, CABLE_TYPE_COLORS, CABLE_TYPE_LABELS, CableTypeBadge } from "@/components/StatusBadge";

@@ -31,6 +31,18 @@ export const ENV_COLORS = {
   DR: "text-red-400 bg-red-500/10 border-red-500/30",
 };
 
+export const CABLE_TYPE_COLORS = {
+  mm_fiber: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
+  sm_fiber: "text-violet-400 bg-violet-500/10 border-violet-500/20",
+  c6a_copper: "text-amber-400 bg-amber-500/10 border-amber-500/20",
+};
+
+export const CABLE_TYPE_LABELS = {
+  mm_fiber: "MM Fiber",
+  sm_fiber: "SM Fiber",
+  c6a_copper: "C6A Copper",
+};
+
 export function StatusBadge({ status }) {
   const cls = STATUS_COLORS[status] || "text-zinc-400 bg-zinc-500/10";
   return (
@@ -46,6 +58,17 @@ export function EnvBadge({ environment }) {
   return (
     <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] mono uppercase tracking-wider border ${cls}`}>
       {environment}
+    </span>
+  );
+}
+
+export function CableTypeBadge({ type }) {
+  if (!type) return null;
+  const cls = CABLE_TYPE_COLORS[type] || "text-zinc-400 bg-zinc-500/10 border-zinc-500/20";
+  const label = CABLE_TYPE_LABELS[type] || type;
+  return (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] mono uppercase tracking-wider border ${cls}`}>
+      {label}
     </span>
   );
 }

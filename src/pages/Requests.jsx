@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
-import { StatusBadge, PRIORITY_COLORS, EnvBadge, ENVIRONMENTS } from "@/lib/cabling";
+import { StatusBadge, PRIORITY_COLORS, EnvBadge, ENVIRONMENTS, cableTypeLabel } from "@/lib/cabling";
 import { Plus, Search, ArrowRight, Cable, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -179,7 +179,7 @@ export default function Requests() {
                     <span className={`px-1.5 py-0.5 rounded text-[10px] mono uppercase ${PRIORITY_COLORS[r.priority]}`}>{r.priority}</span>
                   </div>
                   <div className="flex items-center gap-2 mt-1 text-[11px] mono text-muted-foreground">
-                    <span className="uppercase">{r.cable_type}</span>
+                    <span className="uppercase">{cableTypeLabel(r.cable_type)}</span>
                     <span className="text-border">·</span>
                     <span className="uppercase">{r.priority}</span>
                   </div>

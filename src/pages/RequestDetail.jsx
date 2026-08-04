@@ -2,7 +2,7 @@ import React, { useState, useMemo } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
-import { StatusBadge, PRIORITY_COLORS, designCablingPath, nextOrderNumber, EnvBadge } from "@/lib/cabling";
+import { StatusBadge, PRIORITY_COLORS, designCablingPath, nextOrderNumber, EnvBadge, cableTypeLabel } from "@/lib/cabling";
 import { ArrowLeft, ArrowRight, Wand2, CheckCircle2, Printer, User, Calendar, Trash2, Loader2, Route } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -365,7 +365,7 @@ export default function RequestDetail() {
       <div className="tech-card rounded-xl p-6">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
           <Meta label="Priority"><span className={`px-1.5 py-0.5 rounded text-[10px] mono uppercase ${PRIORITY_COLORS[r.priority]}`}>{r.priority}</span></Meta>
-          <Meta label="Cable Type"><span className="mono uppercase">{r.cable_type}</span></Meta>
+          <Meta label="Cable Type"><span className="mono uppercase">{cableTypeLabel(r.cable_type)}</span></Meta>
           <Meta label="Created"><span className="mono">{new Date(r.created_date).toLocaleDateString()}</span></Meta>
           <Meta label="Status"><StatusBadge status={r.status} /></Meta>
         </div>
@@ -380,7 +380,7 @@ function EndpointCard({ title, rack, description, type }) {
     <div className="tech-card rounded-xl p-5">
       <div className="flex items-center justify-between mb-3">
         <h4 className="text-[11px] mono text-muted-foreground uppercase tracking-widest">{title}</h4>
-        <span className="text-[10px] mono px-1.5 py-0.5 rounded bg-muted/40 text-muted-foreground uppercase">{type}</span>
+        <span className="text-[10px] mono px-1.5 py-0.5 rounded bg-muted/40 text-muted-foreground uppercase">{cableTypeLabel(type)}</span>
       </div>
       <div className="mono text-lg font-semibold">{rack?.rack_code || "—"}</div>
       <div className="text-xs text-muted-foreground mt-1">{rack?.row}{rack?.position ? `-${rack.position}` : ""} · {[rack?.data_center, rack?.data_hall, rack?.cage].filter(Boolean).join(" / ") || rack?.location}</div>

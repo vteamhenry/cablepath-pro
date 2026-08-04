@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
-import { portUtilization, StatusBadge, EnvBadge, ENVIRONMENTS } from "@/lib/cabling";
+import { portUtilization, StatusBadge, EnvBadge, ENVIRONMENTS, CABLE_TYPES, CableTypeBadge } from "@/lib/cabling";
 import { Plus, Server, ChevronDown, ChevronRight, Trash2, Cable, Layers, FileSpreadsheet } from "lucide-react";
 import BulkPortStatusDialog from "@/components/BulkPortStatusDialog";
 import ImportMappingDialog from "@/components/ImportMappingDialog";
@@ -84,7 +84,7 @@ export default function Racks() {
         panel_code,
         rack_id: rackId,
         name: fd.get("name") || panel_code,
-        type: fd.get("type") || "fiber",
+        type: fd.get("type") || "mm_fiber",
         side: fd.get("side") || "front",
         port_count,
         u_position: fd.get("u_position") || "",
@@ -253,7 +253,7 @@ export default function Racks() {
                           <Cable className="w-3.5 h-3.5 text-muted-foreground" />
                           <span className="mono text-sm font-medium">{panel.panel_code}</span>
                           <span className="text-xs text-muted-foreground">{panel.name}</span>
-                          <StatusBadge status={panel.type} />
+                          <CableTypeBadge type={panel.type} />
                           <span className={`text-[10px] mono uppercase px-1.5 py-0.5 rounded ${panel.side === "rear" ? "bg-violet-500/15 text-violet-300 border border-violet-500/25" : "bg-sky-500/15 text-sky-300 border border-sky-500/25"}`}>{panel.side || "front"}</span>
                           <div className="flex-1" />
                           <span className="text-[11px] mono text-muted-foreground">{putil.available}/{putil.total} free</span>
@@ -357,9 +357,8 @@ function AddPanelForm({ onSubmit, open, setOpen }) {
         <Field label="Panel Code *"><Input name="panel_code" placeholder="PP-A01-01" className="mono" required /></Field>
         <Field label="Name"><Input name="name" placeholder="Fiber Patch Panel" /></Field>
         <Field label="Type">
-          <select name="type" className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono">
-            <option value="fiber">fiber</option>
-            <option value="copper">copper</option>
+          <select name="type" className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono" defaultValue="mm_fiber">
+            {CABLE_TYPES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
           </select>
         </Field>
         <Field label="Side">

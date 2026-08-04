@@ -2,7 +2,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
-import { portUtilization, StatusBadge, EnvBadge, ENVIRONMENTS } from "@/lib/cabling";
+import { portUtilization, StatusBadge, EnvBadge, ENVIRONMENTS, cableTypeLabel } from "@/lib/cabling";
 import { Server, Cable, ClipboardList, Boxes, ArrowUpRight, Gauge, Activity, Cpu } from "lucide-react";
 import {
   PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
@@ -153,7 +153,7 @@ export default function Dashboard() {
                 <div className="mono text-xs text-muted-foreground w-28 truncate">{r.request_number}</div>
                 <div className="flex-1 min-w-0">
                   <div className="text-sm truncate">{r.request_number}</div>
-                  <div className="text-[11px] mono text-muted-foreground uppercase">{r.cable_type} · {r.priority}</div>
+                  <div className="text-[11px] mono text-muted-foreground uppercase">{cableTypeLabel(r.cable_type)} · {r.priority}</div>
                 </div>
                 <StatusBadge status={r.status} />
               </Link>

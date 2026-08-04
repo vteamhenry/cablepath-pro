@@ -23,8 +23,9 @@ function parseConnection(conn) {
 
 function mapCableType(ct) {
   const s = String(ct || "").toUpperCase().trim();
-  if (s.startsWith("C6A") || s.startsWith("C6") || s.startsWith("C5") || s.startsWith("C7") || s.startsWith("C8") || s.includes("CAT") || s.includes("COP") || s.includes("CU") || s.includes("ETH")) return "copper";
-  return "fiber";
+  if (s.startsWith("C6A") || s.startsWith("C6") || s.startsWith("C5") || s.startsWith("C7") || s.startsWith("C8") || s.includes("CAT") || s.includes("COP") || s.includes("CU") || s.includes("ETH") || s.includes("UTP")) return "c6a_copper";
+  if (s.startsWith("SM") || s.includes("SMF") || s.includes("SINGLE")) return "sm_fiber";
+  return "mm_fiber";
 }
 
 function rowOf(code) {

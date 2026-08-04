@@ -43,10 +43,12 @@
       "type": "string",
       "title": "Cable Type",
       "enum": [
-        "fiber",
-        "copper"
+        "mm_fiber",
+        "sm_fiber",
+        "c6a_copper"
       ],
-      "default": "fiber"
+      "default": "mm_fiber",
+      "description": "MM Fiber (multimode), SM Fiber (single mode), or C6A Copper"
     },
     "priority": {
       "type": "string",

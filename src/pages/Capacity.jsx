@@ -2,7 +2,7 @@ import React, { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
-import { portUtilization } from "@/lib/cabling";
+import { portUtilization, cableTypeLabel } from "@/lib/cabling";
 import { Gauge, Server, Cable, TrendingUp, AlertTriangle } from "lucide-react";
 
 export default function Capacity() {
@@ -88,7 +88,7 @@ export default function Capacity() {
             <div key={panel.id} className="rounded-lg border border-border bg-muted/10 p-3">
               <div className="flex items-center justify-between mb-2">
                 <span className="mono text-xs font-medium">{panel.panel_code}</span>
-                <span className="text-[10px] mono text-muted-foreground uppercase">{panel.type}</span>
+                <span className="text-[10px] mono text-muted-foreground uppercase">{cableTypeLabel(panel.type)}</span>
               </div>
               <Bar util={util} />
               <div className="flex items-center justify-between mt-2 text-[11px] mono">

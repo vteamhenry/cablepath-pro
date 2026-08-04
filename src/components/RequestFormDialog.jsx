@@ -1,6 +1,6 @@
 import React from "react";
 import { base44 } from "@/api/base44Client";
-import { nextRequestNumber, ENVIRONMENTS } from "@/lib/cabling";
+import { nextRequestNumber, ENVIRONMENTS, CABLE_TYPES } from "@/lib/cabling";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,7 +25,7 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
         a_end_description: fd.get("a_end_description") || "",
         b_end_rack_id: b,
         b_end_description: fd.get("b_end_description") || "",
-        cable_type: fd.get("cable_type") || "fiber",
+        cable_type: fd.get("cable_type") || "mm_fiber",
         priority: fd.get("priority") || "medium",
         notes: fd.get("notes") || "",
       };
@@ -74,9 +74,8 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
           <Field label="B-End Description"><Input name="b_end_description" defaultValue={initial?.b_end_description} placeholder="Server NIC 1" /></Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Cable Type">
-              <select name="cable_type" className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono" defaultValue={initial?.cable_type || "fiber"}>
-                <option value="fiber">fiber</option>
-                <option value="copper">copper</option>
+              <select name="cable_type" className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono" defaultValue={initial?.cable_type || "mm_fiber"}>
+                {CABLE_TYPES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
               </select>
             </Field>
             <Field label="Priority">
