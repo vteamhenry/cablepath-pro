@@ -3,8 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
 import { portUtilization, StatusBadge } from "@/lib/cabling";
-import { Plus, Server, ChevronDown, ChevronRight, Trash2, Cable, Layers } from "lucide-react";
+import { Plus, Server, ChevronDown, ChevronRight, Trash2, Cable, Layers, FileSpreadsheet } from "lucide-react";
 import BulkPortStatusDialog from "@/components/BulkPortStatusDialog";
+import ImportMappingDialog from "@/components/ImportMappingDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,6 +20,7 @@ export default function Racks() {
   const [addPanelFor, setAddPanelFor] = useState(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const qc = useQueryClient();
 
   const { data, isLoading } = useQuery({
@@ -129,6 +131,9 @@ export default function Racks() {
         subtitle="Physical infrastructure inventory"
         action={
           <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+              <FileSpreadsheet className="w-4 h-4 mr-1" /> Import Mapping
+            </Button>
             <Button size="sm" variant="outline" onClick={() => setBulkOpen(true)} disabled={bulkBusy}>
               <Layers className="w-4 h-4 mr-1" /> Bulk Edit Ports
             </Button>
@@ -234,6 +239,17 @@ export default function Racks() {
           </div>
         )}
       </div>
+
+      <ImportMappingDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        onDone={(r) => {
+          toast({ title: "Mapping imported", description: `${r?.connectionsCreated || 0} connections · ${r?.portsCreated || 0} ports · ${r?.racksCreated || 0} racks` });
+          qc.invalidateQueries(["racks-page"]);
+          qc.invalidateQueries(["capacity-page"]);
+          qc.invalidateQueries(["dashboard"]);
+        }}
+      />
 
       <BulkPortStatusDialog
         open={bulkOpen}

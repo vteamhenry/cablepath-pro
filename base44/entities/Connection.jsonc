@@ -53,7 +53,6 @@
     }
   },
   "required": [
-    "request_id",
     "from_port_id",
     "to_port_id",
     "connection_type",
