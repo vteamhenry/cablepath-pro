@@ -28,6 +28,20 @@ function mapCableType(ct) {
   return "mm_fiber";
 }
 
+// "Rear"/"Front" (any case) -> "rear"/"front"; blank -> "front".
+function normalizeFace(f) {
+  const s = String(f || "").toLowerCase().trim();
+  return s.startsWith("r") ? "rear" : "front";
+}
+
+// Pick the most frequent face for a panel from a { face: count } map.
+function dominantFace(faces) {
+  const entries = Object.entries(faces);
+  if (!entries.length) return "front";
+  entries.sort((a, b) => b[1] - a[1]);
+  return entries[0][0];
+}
+
 function rowOf(code) {
   const m = String(code).match(/^([A-Za-z]+)(\d+)$/);
   return m ? { row: m[1], position: m[2] } : { row: code, position: "" };
@@ -78,9 +92,11 @@ export default async function(req) {
       if (!src || !dst) { skipped++; continue; }
       const cableType = mapCableType(row.Cable_Type || conn.cable);
       const used = String(row.Status || "").toLowerCase() === "used";
+      const srcFace = normalizeFace(row.Source_Face);
+      const dstFace = normalizeFace(row.Dest_Face);
       parsed.push({
-        srcRack: conn.srcRack, srcU: src.uPosition, srcPort: src.portNumber, srcCode: row.Source_Port,
-        dstRack: conn.dstRack, dstU: dst.uPosition, dstPort: dst.portNumber, dstCode: row.Destination_Port,
+        srcRack: conn.srcRack, srcU: src.uPosition, srcPort: src.portNumber, srcCode: row.Source_Port, srcFace,
+        dstRack: conn.dstRack, dstU: dst.uPosition, dstPort: dst.portNumber, dstCode: row.Destination_Port, dstFace,
         cableType, used,
         label: row.Connection_Name || row.Connection || `${conn.srcRack}-${conn.dstRack}#${src.portNumber}`,
       });
@@ -97,8 +113,10 @@ export default async function(req) {
 
       const srcPk = `${p.srcRack}|${p.srcU}|${p.cableType}`;
       const dstPk = `${p.dstRack}|${p.dstU}|${p.cableType}`;
-      if (!panelSet[srcPk]) panelSet[srcPk] = { rackCode: p.srcRack, uPosition: p.srcU, type: p.cableType, maxPort: 0 };
-      if (!panelSet[dstPk]) panelSet[dstPk] = { rackCode: p.dstRack, uPosition: p.dstU, type: p.cableType, maxPort: 0 };
+      if (!panelSet[srcPk]) panelSet[srcPk] = { rackCode: p.srcRack, uPosition: p.srcU, type: p.cableType, maxPort: 0, faces: {} };
+      if (!panelSet[dstPk]) panelSet[dstPk] = { rackCode: p.dstRack, uPosition: p.dstU, type: p.cableType, maxPort: 0, faces: {} };
+      panelSet[srcPk].faces[p.srcFace] = (panelSet[srcPk].faces[p.srcFace] || 0) + 1;
+      panelSet[dstPk].faces[p.dstFace] = (panelSet[dstPk].faces[p.dstFace] || 0) + 1;
       panelSet[srcPk].maxPort = Math.max(panelSet[srcPk].maxPort, p.srcPort);
       panelSet[dstPk].maxPort = Math.max(panelSet[dstPk].maxPort, p.dstPort);
 
@@ -137,23 +155,36 @@ export default async function(req) {
     // Panels keyed by panel_code = `${rackCode}-${uPosition}`.
     const existingPanels = await listAll(admin.entities.Panel);
     const panelIdByCode = {};
-    existingPanels.forEach((p) => { panelIdByCode[p.panel_code] = p.id; });
+    const existingPanelByCode = {};
+    existingPanels.forEach((p) => { panelIdByCode[p.panel_code] = p.id; existingPanelByCode[p.panel_code] = p; });
 
     const panelsToCreate = [];
+    const panelSideUpdates = []; // { id, side }
+    const faceConflicts = [];    // panels seen on both front and rear
     const panelCodeByKey = {};
     for (const key of Object.keys(panelSet)) {
       const pnl = panelSet[key];
       const panelCode = `${pnl.rackCode}-${pnl.uPosition}`;
       panelCodeByKey[key] = panelCode;
+      const side = dominantFace(pnl.faces);
+      if (Object.keys(pnl.faces).length > 1) {
+        faceConflicts.push({ panel_code: panelCode, faces: pnl.faces });
+      }
       if (!panelIdByCode[panelCode]) {
         panelsToCreate.push({
           panel_code: panelCode,
           rack_id: rackIdByCode[pnl.rackCode],
           name: `${pnl.rackCode} ${pnl.uPosition}`,
           type: pnl.type,
+          side,
           port_count: Math.max(pnl.maxPort, 24),
           u_position: pnl.uPosition,
         });
+      } else {
+        const ex = existingPanelByCode[panelCode];
+        if (ex && ex.side !== side) {
+          panelSideUpdates.push({ id: ex.id, side });
+        }
       }
     }
     let newPanels = 0;
@@ -161,6 +192,15 @@ export default async function(req) {
       const created = await admin.entities.Panel.bulkCreate(panelsToCreate);
       created.forEach((p) => { panelIdByCode[p.panel_code] = p.id; });
       newPanels = created.length;
+    }
+    // Apply side corrections to already-imported panels.
+    let panelsSideUpdated = 0;
+    if (panelSideUpdates.length) {
+      for (let i = 0; i < panelSideUpdates.length; i += 500) {
+        const chunk = panelSideUpdates.slice(i, i + 500);
+        await admin.entities.Panel.bulkUpdate(chunk);
+        panelsSideUpdated += chunk.length;
+      }
     }
 
     // Resolve panel key -> id.
@@ -258,6 +298,8 @@ export default async function(req) {
       rowsSkipped: skipped,
       racksCreated: newRacks,
       panelsCreated: newPanels,
+      panelsSideUpdated,
+      faceConflicts,
       portsCreated: newPorts,
       connectionsCreated: newConns,
       portsUpdated: updatedPorts,
