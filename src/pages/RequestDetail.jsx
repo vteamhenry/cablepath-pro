@@ -3,11 +3,16 @@ import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { StatusBadge, PRIORITY_COLORS, designCablingPath, nextOrderNumber } from "@/lib/cabling";
-import { ArrowLeft, ArrowRight, Wand2, CheckCircle2, Printer, User, Calendar, Trash2, Loader2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Wand2, CheckCircle2, Printer, User, Calendar, Trash2, Loader2, Route } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+} from "@/components/ui/dialog";
 import { toast } from "@/components/ui/use-toast";
+import MultiHopDialog from "@/components/MultiHopDialog";
 
 export default function RequestDetail() {
   const { id } = useParams();
@@ -15,6 +20,8 @@ export default function RequestDetail() {
   const qc = useQueryClient();
   const [designing, setDesigning] = useState(false);
   const [woOpen, setWoOpen] = useState(false);
+  const [multiHopOpen, setMultiHopOpen] = useState(false);
+  const [selectedIntermediates, setSelectedIntermediates] = useState([]);
 
   const { data, isLoading } = useQuery({
     queryKey: ["request-detail", id],
@@ -52,10 +59,13 @@ export default function RequestDetail() {
   const bRack = rackMap[r.b_end_rack_id];
   const connections = data?.connections || [];
 
-  const designPath = async () => {
+  const designPath = async (intermediatePanelIds = []) => {
     setDesigning(true);
     try {
-      const result = await designCablingPath({ request: r, panels: data.panels, ports: data.ports });
+      const intermediatePanels = intermediatePanelIds
+        .map((pid) => data.panels.find((p) => p.id === pid))
+        .filter(Boolean);
+      const result = await designCablingPath({ request: r, panels: data.panels, ports: data.ports, intermediatePanels });
       if (result.error) { toast({ title: "Cannot design path", description: result.error, variant: "destructive" }); return; }
       // Create connection records
       for (const c of result.connections) {
@@ -75,7 +85,10 @@ export default function RequestDetail() {
       }
       // Update request status
       await base44.entities.CablingRequest.update(r.id, { status: "designed" });
-      toast({ title: "Path designed", description: `${result.connections.length} connection(s) reserved` });
+      const hopCount = (intermediatePanels?.length || 0) + 1;
+      toast({ title: "Path designed", description: `${result.connections.length} connection(s) · ${hopCount} hop${hopCount > 1 ? "s" : ""}` });
+      setMultiHopOpen(false);
+      setSelectedIntermediates([]);
       qc.invalidateQueries(["request-detail", id]);
       qc.invalidateQueries(["requests-page"]);
       qc.invalidateQueries(["racks-page"]);
@@ -174,10 +187,15 @@ export default function RequestDetail() {
           </div>
           <div className="flex flex-wrap gap-2">
             {r.status === "new" && (
-              <Button onClick={designPath} disabled={designing} className="bg-accent text-accent-foreground hover:bg-accent/90">
-                {designing ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Wand2 className="w-4 h-4 mr-1" />}
-                Auto-Design Path
-              </Button>
+              <>
+                <Button onClick={designPath} disabled={designing} variant="outline">
+                  {designing ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Wand2 className="w-4 h-4 mr-1" />}
+                  Auto-Design
+                </Button>
+                <Button onClick={() => setMultiHopOpen(true)} disabled={designing} className="bg-accent text-accent-foreground hover:bg-accent/90">
+                  <Route className="w-4 h-4 mr-1" /> Multi-Hop Design
+                </Button>
+              </>
             )}
             {r.status === "designed" && (
               <Button onClick={approve} variant="outline">
@@ -228,6 +246,20 @@ export default function RequestDetail() {
           </form>
         )}
       </div>
+
+      {/* Multi-hop design dialog */}
+      <MultiHopDialog
+        open={multiHopOpen}
+        onOpenChange={(o) => { setMultiHopOpen(o); if (!o) setSelectedIntermediates([]); }}
+        request={r}
+        panels={data.panels}
+        racks={data.racks}
+        ports={data.ports}
+        selected={selectedIntermediates}
+        setSelected={setSelectedIntermediates}
+        onDesign={() => designPath(selectedIntermediates)}
+        designing={designing}
+      />
 
       {/* Endpoints */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
