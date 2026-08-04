@@ -90,6 +90,12 @@ export default function Requests() {
         r.b_end_description?.toLowerCase().includes(s)
       );
     }
+    list = [...list].sort((a, b) => {
+      const da = a.request_date || "";
+      const db = b.request_date || "";
+      if (da !== db) return da > db ? -1 : 1;
+      return (a.id || "") < (b.id || "") ? -1 : 1;
+    });
     return list;
   }, [data, filter, envFilter, search]);
 
