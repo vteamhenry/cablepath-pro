@@ -224,6 +224,7 @@ export default function Requests() {
                     <span className="uppercase">{cableTypeLabel(r.cable_type)}</span>
                     <span className="text-border">·</span>
                     <span className="uppercase">{r.priority}</span>
+                    {r.request_date && (<><span className="text-border">·</span><span>{r.request_date}</span></>)}
                   </div>
                 </div>
                 <StatusBadge status={r.status} />

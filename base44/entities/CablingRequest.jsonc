@@ -7,6 +7,12 @@
       "title": "Request Number",
       "description": "Auto-generated e.g. CR-2026-001"
     },
+    "request_date": {
+      "type": "string",
+      "title": "Request Date",
+      "format": "date",
+      "description": "Date the connection request was raised (from the import Request Date column)"
+    },
     "environment": {
       "type": "string",
       "title": "Environment",

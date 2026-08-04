@@ -54,17 +54,22 @@ function extractFields(row) {
 }
 
 function fmtDate(d) {
-  if (!d) return "";
+  if (d === null || d === undefined || d === "") return "";
   if (typeof d === "number") {
-    // Excel serial dates fall roughly between 30000 and 60000; the sample file
-    // uses plain integers like 20250905, which we return as-is.
+    const s = String(d);
+    // Plain yyyymmdd integer (e.g. 20250905) -> ISO date.
+    if (/^\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
+    // Excel serial dates fall roughly between 30000 and 60000.
     if (d > 30000 && d < 60000) {
       const ms = Math.round((d - 25569) * 86400 * 1000);
       return new Date(ms).toISOString().slice(0, 10);
     }
-    return String(d);
+    return s;
   }
-  return String(d);
+  const s = String(d).trim();
+  const m = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  return s;
 }
 
 function buildDescription(host, iface, ru, brand, model) {
@@ -193,6 +198,7 @@ export default async function(req) {
 
       const env = mapEnv(f.locA || f.locB);
       const cableType = mapCableType(f.cableA);
+      const requestDate = fmtDate(f.requestDate);
       const aDesc = buildDescription(f.hostA, f.ifA, f.ruA, f.brandA, f.modelA);
       const bDesc = buildDescription(f.hostB, f.ifB, f.ruB);
       const hops = (f.panelConns || []).map((h) => String(h || "").trim()).filter(Boolean);
@@ -202,7 +208,6 @@ export default async function(req) {
 
       const noteParts = [];
       if (f.uniqId) noteParts.push(`ID:${f.uniqId}`);
-      if (f.requestDate) noteParts.push(`Date:${fmtDate(f.requestDate)}`);
       if (f.platform) noteParts.push(`Platform:${String(f.platform).trim()}`);
       if (f.connA) noteParts.push(`Connector:${String(f.connA).trim()}`);
       if (f.speed) noteParts.push(`Speed:${String(f.speed).trim()}`);
@@ -211,7 +216,7 @@ export default async function(req) {
       // Raw import row, kept for a faithful round-trip export.
       const importData = JSON.stringify({
         uniqId: f.uniqId || "",
-        requestDate: f.requestDate ?? "",
+        requestDate,
         locA: f.locA || "",
         locB: f.locB || "",
         platform: f.platform || "",
@@ -236,6 +241,7 @@ export default async function(req) {
 
       const payload = {
         environment: env,
+        ...(requestDate ? { request_date: requestDate } : {}),
         a_end_rack_id: aId,
         a_end_description: aDesc,
         b_end_rack_id: bId,
@@ -314,19 +320,30 @@ export default async function(req) {
         }
       }
 
-      // label -> connections still available (not held by another request).
+      // Normalize a backbone label to "PREFIX|<sorted rack pair>#<num>" so a
+      // request hop like "MM-X17-X13#006" matches the installed record
+      // "MM-X13-X17#006" (same cable, opposite direction). The cable PREFIX is
+      // kept because a rack pair can carry both fiber (MM) and copper (UTP)
+      // backbones sharing the same number.
+      const normLabel = (l) => {
+        const m = String(l || "").match(/^([A-Z]+)-([A-Z0-9]+)-([A-Z0-9]+)#(\d+)$/);
+        return m ? `${m[1]}|[${[m[2], m[3]].sort().join(",")}]#${m[4]}` : String(l || "");
+      };
+
+      // normalized-label -> connections still available (not held by another request).
       const labelToConns = {};
       for (const c of allConns) {
         if (!c.label) continue;
         if (c.request_id && !updatedReqIds.has(c.request_id)) continue;
-        (labelToConns[c.label] = labelToConns[c.label] || []).push(c);
+        const k = normLabel(c.label);
+        (labelToConns[k] = labelToConns[k] || []).push(c);
       }
 
       const connUpdates = [];
       const portUpdatesMap = {};
       for (const { req, hops } of designed) {
         hops.forEach((label, idx) => {
-          const conns = labelToConns[label];
+          const conns = labelToConns[normLabel(label)];
           if (!conns || !conns.length) { hopsUnmatched++; return; }
           for (const c of conns) {
             if (c.request_id) { hopsTaken++; continue; }
@@ -352,12 +369,8 @@ export default async function(req) {
       portsMarkedUsed = portUpdates.length;
     }
 
-    // ---- Generate A/B patch-cord labels for every request in this batch ----
+    // ---- Store the A/B patch-cord labels provided in the spreadsheet ----
     let labelsGenerated = 0;
-    const allPorts = designed.length ? await listAllStable(admin.entities.Port) : [];
-    const portById = {};
-    allPorts.forEach((p) => { portById[p.id] = p; });
-
     const batchMeta = [
       ...createdReqs.map((rq, i) => ({ id: rq.id, meta: metaByCreate[i] })),
       ...toUpdate.map((rq, i) => ({ id: rq.id, meta: metaByUpdate[i] })),
@@ -365,14 +378,8 @@ export default async function(req) {
     const labelUpdates = [];
     for (const { id, meta } of batchMeta) {
       if (!meta) continue;
-      const conns = (assignedByReq[id] || []).slice().sort((a, b) => a.sequence - b.sequence);
-      const { a, b } = buildPatchLabels({
-        conns, portById,
-        hostA: meta.hostA, ifA: meta.ifA, hostB: meta.hostB, ifB: meta.ifB,
-        excelA: meta.excelA, excelB: meta.excelB,
-      });
-      if (a || b) {
-        labelUpdates.push({ id, a_end_label: a, b_end_label: b });
+      if (meta.excelA || meta.excelB) {
+        labelUpdates.push({ id, a_end_label: meta.excelA, b_end_label: meta.excelB });
         labelsGenerated++;
       }
     }
