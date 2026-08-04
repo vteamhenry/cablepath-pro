@@ -73,6 +73,7 @@ export default function Racks() {
         rack_id: rackId,
         name: fd.get("name") || panel_code,
         type: fd.get("type") || "fiber",
+        side: fd.get("side") || "front",
         port_count,
         u_position: fd.get("u_position") || "",
       });
@@ -241,6 +242,7 @@ export default function Racks() {
                           <span className="mono text-sm font-medium">{panel.panel_code}</span>
                           <span className="text-xs text-muted-foreground">{panel.name}</span>
                           <StatusBadge status={panel.type} />
+                          <span className={`text-[10px] mono uppercase px-1.5 py-0.5 rounded ${panel.side === "rear" ? "bg-violet-500/15 text-violet-300 border border-violet-500/25" : "bg-sky-500/15 text-sky-300 border border-sky-500/25"}`}>{panel.side || "front"}</span>
                           <div className="flex-1" />
                           <span className="text-[11px] mono text-muted-foreground">{putil.available}/{putil.total} free</span>
                           <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-red-400" onClick={() => deletePanel(panel)}>
@@ -346,6 +348,12 @@ function AddPanelForm({ onSubmit, open, setOpen }) {
           <select name="type" className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono">
             <option value="fiber">fiber</option>
             <option value="copper">copper</option>
+          </select>
+        </Field>
+        <Field label="Side">
+          <select name="side" className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono" defaultValue="front">
+            <option value="front">front</option>
+            <option value="rear">rear</option>
           </select>
         </Field>
         <Field label="Port Count"><Input name="port_count" type="number" defaultValue="24" className="mono" /></Field>

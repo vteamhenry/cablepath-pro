@@ -47,7 +47,8 @@ export default function Requests() {
       const s = search.toLowerCase();
       list = list.filter((r) =>
         r.request_number?.toLowerCase().includes(s) ||
-        r.customer?.toLowerCase().includes(s)
+        rackMap[r.a_end_rack_id]?.rack_code?.toLowerCase().includes(s) ||
+        rackMap[r.b_end_rack_id]?.rack_code?.toLowerCase().includes(s)
       );
     }
     return list;
@@ -120,7 +121,7 @@ export default function Requests() {
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search request or customer…"
+            placeholder="Search request or rack…"
             className="mono pl-9"
           />
         </div>
@@ -161,16 +162,16 @@ export default function Requests() {
                 <div className="mono text-xs text-muted-foreground w-28">{r.request_number}</div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="font-medium">{r.customer}</span>
+                    <span className="font-medium mono">{rackMap[r.a_end_rack_id]?.rack_code || "—"}</span>
+                    <ArrowRight className="w-3 h-3 text-muted-foreground" />
+                    <span className="font-medium mono">{rackMap[r.b_end_rack_id]?.rack_code || "—"}</span>
                     {r.environment && <EnvBadge environment={r.environment} />}
                     <span className={`px-1.5 py-0.5 rounded text-[10px] mono uppercase ${PRIORITY_COLORS[r.priority]}`}>{r.priority}</span>
                   </div>
                   <div className="flex items-center gap-2 mt-1 text-[11px] mono text-muted-foreground">
-                    <span>{rackMap[r.a_end_rack_id]?.rack_code || "—"}</span>
-                    <ArrowRight className="w-3 h-3" />
-                    <span>{rackMap[r.b_end_rack_id]?.rack_code || "—"}</span>
-                    <span className="text-border">·</span>
                     <span className="uppercase">{r.cable_type}</span>
+                    <span className="text-border">·</span>
+                    <span className="uppercase">{r.priority}</span>
                   </div>
                 </div>
                 <StatusBadge status={r.status} />

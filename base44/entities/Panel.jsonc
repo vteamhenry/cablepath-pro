@@ -26,6 +26,16 @@
       ],
       "default": "fiber"
     },
+    "side": {
+      "type": "string",
+      "title": "Panel Side",
+      "enum": [
+        "front",
+        "rear"
+      ],
+      "default": "front",
+      "description": "Whether the panel is mounted on the front or rear of the rack"
+    },
     "port_count": {
       "type": "number",
       "title": "Port Count",
@@ -42,6 +52,7 @@
     "rack_id",
     "name",
     "type",
+    "side",
     "port_count"
   ]
 }

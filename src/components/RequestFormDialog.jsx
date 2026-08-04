@@ -20,7 +20,6 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
     if (!a || !b) { toast({ title: "Select both racks", variant: "destructive" }); return; }
     try {
       const payload = {
-        customer: fd.get("customer"),
         environment: fd.get("environment") || "PRD",
         a_end_rack_id: a,
         a_end_description: fd.get("a_end_description") || "",
@@ -52,7 +51,6 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
           <DialogTitle>{isEdit ? "Edit Cabling Request" : "New Cabling Request"}</DialogTitle>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-3">
-          <Field label="Customer *"><Input name="customer" defaultValue={initial?.customer} placeholder="Acme Corp" required /></Field>
           <Field label="Environment">
             <select name="environment" className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono" defaultValue={initial?.environment || "PRD"}>
               {ENVIRONMENTS.map((e) => <option key={e} value={e}>{e}</option>)}

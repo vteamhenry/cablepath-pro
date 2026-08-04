@@ -186,7 +186,7 @@ export default function RequestDetail() {
               {r.environment && <EnvBadge environment={r.environment} />}
               <StatusBadge status={r.status} />
             </div>
-            <p className="text-sm text-muted-foreground mt-1">{r.customer}</p>
+            <p className="text-sm text-muted-foreground mt-1 mono">{rackMap[r.a_end_rack_id]?.rack_code || "—"} → {rackMap[r.b_end_rack_id]?.rack_code || "—"}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             {r.status === "new" && (

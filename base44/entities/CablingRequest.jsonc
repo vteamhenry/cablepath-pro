@@ -7,10 +7,6 @@
       "title": "Request Number",
       "description": "Auto-generated e.g. CR-2026-001"
     },
-    "customer": {
-      "type": "string",
-      "title": "Customer"
-    },
     "environment": {
       "type": "string",
       "title": "Environment",
@@ -83,7 +79,6 @@
   },
   "required": [
     "request_number",
-    "customer",
     "a_end_rack_id",
     "b_end_rack_id",
     "cable_type",
