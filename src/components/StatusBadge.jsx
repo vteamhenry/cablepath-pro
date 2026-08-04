@@ -25,11 +25,27 @@ export const PRIORITY_COLORS = {
   critical: "text-red-400 bg-red-500/10",
 };
 
+export const ENV_COLORS = {
+  PRD: "text-emerald-400 bg-emerald-500/10 border-emerald-500/30",
+  UAT: "text-amber-400 bg-amber-500/10 border-amber-500/30",
+  DR: "text-red-400 bg-red-500/10 border-red-500/30",
+};
+
 export function StatusBadge({ status }) {
   const cls = STATUS_COLORS[status] || "text-zinc-400 bg-zinc-500/10";
   return (
     <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] mono uppercase tracking-wider border ${cls}`}>
       {status?.replace("_", " ")}
+    </span>
+  );
+}
+
+export function EnvBadge({ environment }) {
+  if (!environment) return null;
+  const cls = ENV_COLORS[environment] || "text-zinc-400 bg-zinc-500/10 border-zinc-500/20";
+  return (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] mono uppercase tracking-wider border ${cls}`}>
+      {environment}
     </span>
   );
 }

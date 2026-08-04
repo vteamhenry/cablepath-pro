@@ -11,6 +11,16 @@
       "type": "string",
       "title": "Customer"
     },
+    "environment": {
+      "type": "string",
+      "title": "Environment",
+      "enum": [
+        "PRD",
+        "UAT",
+        "DR"
+      ],
+      "description": "Which environment this cabling request belongs to"
+    },
     "a_end_rack_id": {
       "type": "string",
       "title": "A-End Rack",

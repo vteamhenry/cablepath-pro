@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
-import { portUtilization, StatusBadge } from "@/lib/cabling";
+import { portUtilization, StatusBadge, EnvBadge, ENVIRONMENTS } from "@/lib/cabling";
 import { Plus, Server, ChevronDown, ChevronRight, Trash2, Cable, Layers, FileSpreadsheet } from "lucide-react";
 import BulkPortStatusDialog from "@/components/BulkPortStatusDialog";
 import ImportMappingDialog from "@/components/ImportMappingDialog";
@@ -21,6 +21,7 @@ export default function Racks() {
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [envFilter, setEnvFilter] = useState("all");
   const qc = useQueryClient();
 
   const { data, isLoading } = useQuery({
@@ -45,9 +46,13 @@ export default function Racks() {
     try {
       await base44.entities.Rack.create({
         rack_code,
+        environment: fd.get("environment") || "PRD",
+        data_center: fd.get("data_center") || "",
+        data_hall: fd.get("data_hall") || "",
+        cage: fd.get("cage") || "",
         row: fd.get("row") || "",
         position: fd.get("position") || "",
-        location: fd.get("location") || "Floor 1",
+        location: fd.get("data_center") || "Floor 1",
         description: fd.get("description") || "",
       });
       toast({ title: "Rack created" });
@@ -123,6 +128,7 @@ export default function Racks() {
   if (isLoading) return <div className="h-8 w-48 bg-muted/40 rounded animate-pulse" />;
 
   const { racks, panels, ports } = data;
+  const visibleRacks = envFilter === "all" ? racks : racks.filter((r) => r.environment === envFilter);
 
   return (
     <div className="space-y-6">
@@ -149,9 +155,16 @@ export default function Racks() {
                 </DialogHeader>
                 <form onSubmit={createRack} className="space-y-3">
                   <Field label="Rack Code *"><Input name="rack_code" placeholder="R-A01" className="mono" required /></Field>
+                  <Field label="Environment *">
+                    <select name="environment" className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono" defaultValue="PRD">
+                      {ENVIRONMENTS.map((e) => <option key={e} value={e}>{e}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Data Center"><Input name="data_center" placeholder="HKG1" className="mono" /></Field>
+                  <Field label="Data Hall"><Input name="data_hall" placeholder="Hall-A" className="mono" /></Field>
+                  <Field label="Cage"><Input name="cage" placeholder="Cage-1" className="mono" /></Field>
                   <Field label="Row"><Input name="row" placeholder="A" className="mono" /></Field>
                   <Field label="Position"><Input name="position" placeholder="01" className="mono" /></Field>
-                  <Field label="Location"><Input name="location" placeholder="Floor 1" defaultValue="Floor 1" className="mono" /></Field>
                   <Field label="Description"><Input name="description" placeholder="Edge switch row" /></Field>
                   <DialogFooter>
                     <Button type="submit">Create Rack</Button>
@@ -163,8 +176,25 @@ export default function Racks() {
         }
       />
 
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="text-[11px] mono text-muted-foreground uppercase tracking-wider">Environment</span>
+        <div className="flex gap-1 bg-muted/30 rounded-lg p-1">
+          {["all", ...ENVIRONMENTS].map((f) => (
+            <button
+              key={f}
+              onClick={() => setEnvFilter(f)}
+              className={`px-3 py-1.5 rounded-md text-xs mono uppercase tracking-wider transition-colors ${
+                envFilter === f ? "bg-accent/15 text-accent" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {f}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="space-y-3">
-        {racks.length ? racks.map((rack) => {
+        {visibleRacks.length ? visibleRacks.map((rack) => {
           const rackPanels = panels.filter((p) => p.rack_id === rack.id);
           const rackPortIds = rackPanels.flatMap((p) => ports.filter((po) => po.panel_id === p.id).map((po) => po.id));
           const rackPorts = ports.filter((po) => rackPortIds.includes(po.id));
@@ -183,10 +213,15 @@ export default function Racks() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-3">
                     <span className="mono font-semibold">{rack.rack_code}</span>
+                    {rack.environment && <EnvBadge environment={rack.environment} />}
                     <span className="text-muted-foreground text-sm">·</span>
                     <span className="text-sm text-muted-foreground">{rack.row}{rack.position ? `-${rack.position}` : ""}</span>
                   </div>
-                  <div className="text-[11px] mono text-muted-foreground mt-0.5">{rackPanels.length} panels · {rackPorts.length} ports · {rack.location}</div>
+                  <div className="text-[11px] mono text-muted-foreground mt-0.5 flex items-center gap-2 flex-wrap">
+                    <span>{rackPanels.length} panels · {rackPorts.length} ports</span>
+                    <span className="text-border">·</span>
+                    <span className="truncate">{[rack.data_center, rack.data_hall, rack.cage].filter(Boolean).join(" / ") || rack.location}</span>
+                  </div>
                 </div>
                 <div className="flex items-center gap-4">
                   <UtilBar util={util} />

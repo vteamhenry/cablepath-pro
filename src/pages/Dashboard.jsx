@@ -2,7 +2,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
-import { portUtilization, StatusBadge } from "@/lib/cabling";
+import { portUtilization, StatusBadge, EnvBadge, ENVIRONMENTS } from "@/lib/cabling";
 import { Server, Cable, ClipboardList, Boxes, ArrowUpRight, Gauge, Activity, Cpu } from "lucide-react";
 import {
   PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
@@ -43,11 +43,20 @@ export default function Dashboard() {
   const lowStock = (data?.inventory || []).filter((i) => i.quantity <= i.min_quantity);
   const activeWO = (data?.workOrders || []).filter((w) => w.status !== "completed");
 
+  const envStats = ENVIRONMENTS.map((env) => {
+    const envRackIds = new Set((data?.racks || []).filter((r) => r.environment === env).map((r) => r.id));
+    const envPanelIds = new Set((data?.panels || []).filter((p) => envRackIds.has(p.rack_id)).map((p) => p.id));
+    const envPorts = (data?.ports || []).filter((p) => envPanelIds.has(p.panel_id));
+    const envUtil = portUtilization(envPorts);
+    const envReqs = (data?.requests || []).filter((r) => r.environment === env);
+    return { env, racks: envRackIds.size, util: envUtil, requests: envReqs.length };
+  });
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Operations Dashboard"
-        subtitle="Data center cabling — single floor overview"
+        subtitle="Multi-environment cabling overview"
       />
 
       {/* KPI Cards */}
@@ -56,6 +65,25 @@ export default function Dashboard() {
         <KpiCard icon={Cable} label="Port Utilization" value={`${util.pct}%`} hint={`${util.available} of ${util.total} free`} accent="text-emerald-400" />
         <KpiCard icon={ClipboardList} label="Active Requests" value={statusCounts.new + statusCounts.designed + (statusCounts.approved || 0)} hint={`${statusCounts.completed || 0} completed`} accent="text-violet-400" />
         <KpiCard icon={Boxes} label="Work Orders" value={activeWO.length} hint={`${lowStock.length} low-stock items`} accent="text-amber-400" />
+      </div>
+
+      {/* Environment breakdown */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {envStats.map((s) => (
+          <div key={s.env} className="tech-card rounded-xl p-5">
+            <div className="flex items-center justify-between mb-3">
+              <EnvBadge environment={s.env} />
+              <span className="text-[10px] mono text-muted-foreground uppercase tracking-wider">{s.racks} racks · {s.requests} reqs</span>
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl mono font-bold">{s.util.pct}%</span>
+              <span className="text-[11px] mono text-muted-foreground">{s.util.available}/{s.util.total} ports free</span>
+            </div>
+            <div className="mt-3 w-full h-1.5 rounded-full bg-muted/40 overflow-hidden">
+              <div className="bg-accent h-full" style={{ width: `${s.util.pct}%` }} />
+            </div>
+          </div>
+        ))}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

@@ -149,4 +149,6 @@ export function nextOrderNumber(existing) {
   return `WO-${year}-${String(count + 1).padStart(3, "0")}`;
 }
 
-export { STATUS_COLORS, PRIORITY_COLORS, StatusBadge } from "@/components/StatusBadge";
+export const ENVIRONMENTS = ["PRD", "UAT", "DR"];
+
+export { STATUS_COLORS, PRIORITY_COLORS, StatusBadge, ENV_COLORS, EnvBadge } from "@/components/StatusBadge";

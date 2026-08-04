@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
-import { StatusBadge, PRIORITY_COLORS, nextRequestNumber } from "@/lib/cabling";
+import { StatusBadge, PRIORITY_COLORS, nextRequestNumber, EnvBadge, ENVIRONMENTS } from "@/lib/cabling";
 import { Plus, Search, ArrowRight, Cable } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,7 @@ export default function Requests() {
   const [addOpen, setAddOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
+  const [envFilter, setEnvFilter] = useState("all");
   const qc = useQueryClient();
 
   const { data, isLoading } = useQuery({
@@ -37,6 +38,7 @@ export default function Requests() {
   const filtered = useMemo(() => {
     let list = data?.requests || [];
     if (filter !== "all") list = list.filter((r) => r.status === filter);
+    if (envFilter !== "all") list = list.filter((r) => r.environment === envFilter);
     if (search) {
       const s = search.toLowerCase();
       list = list.filter((r) =>
@@ -45,7 +47,7 @@ export default function Requests() {
       );
     }
     return list;
-  }, [data, filter, search]);
+  }, [data, filter, envFilter, search]);
 
   const createRequest = async (e) => {
     e.preventDefault();
@@ -58,6 +60,7 @@ export default function Requests() {
       await base44.entities.CablingRequest.create({
         request_number: number,
         customer: fd.get("customer"),
+        environment: fd.get("environment") || "PRD",
         a_end_rack_id: a,
         a_end_description: fd.get("a_end_description") || "",
         b_end_rack_id: b,
@@ -95,6 +98,11 @@ export default function Requests() {
               </DialogHeader>
               <form onSubmit={createRequest} className="space-y-3">
                 <Field label="Customer *"><Input name="customer" placeholder="Acme Corp" required /></Field>
+                <Field label="Environment">
+                  <select name="environment" className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono" defaultValue="PRD">
+                    {ENVIRONMENTS.map((e) => <option key={e} value={e}>{e}</option>)}
+                  </select>
+                </Field>
                 <div className="grid grid-cols-2 gap-3">
                   <Field label="A-End Rack *">
                     <select name="a_end_rack_id" className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono" required>
@@ -161,6 +169,19 @@ export default function Requests() {
             </button>
           ))}
         </div>
+        <div className="flex gap-1 bg-muted/30 rounded-lg p-1">
+          {["all", ...ENVIRONMENTS].map((f) => (
+            <button
+              key={f}
+              onClick={() => setEnvFilter(f)}
+              className={`px-3 py-1.5 rounded-md text-xs mono uppercase tracking-wider transition-colors ${
+                envFilter === f ? "bg-accent/15 text-accent" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {f}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* List */}
@@ -173,6 +194,7 @@ export default function Requests() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="font-medium">{r.customer}</span>
+                    {r.environment && <EnvBadge environment={r.environment} />}
                     <span className={`px-1.5 py-0.5 rounded text-[10px] mono uppercase ${PRIORITY_COLORS[r.priority]}`}>{r.priority}</span>
                   </div>
                   <div className="flex items-center gap-2 mt-1 text-[11px] mono text-muted-foreground">

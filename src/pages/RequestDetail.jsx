@@ -2,7 +2,7 @@ import React, { useState, useMemo } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
-import { StatusBadge, PRIORITY_COLORS, designCablingPath, nextOrderNumber } from "@/lib/cabling";
+import { StatusBadge, PRIORITY_COLORS, designCablingPath, nextOrderNumber, EnvBadge } from "@/lib/cabling";
 import { ArrowLeft, ArrowRight, Wand2, CheckCircle2, Printer, User, Calendar, Trash2, Loader2, Route } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -183,6 +183,7 @@ export default function RequestDetail() {
           <div>
             <div className="flex items-center gap-3">
               <h1 className="text-xl font-semibold mono">{r.request_number}</h1>
+              {r.environment && <EnvBadge environment={r.environment} />}
               <StatusBadge status={r.status} />
             </div>
             <p className="text-sm text-muted-foreground mt-1">{r.customer}</p>
@@ -363,7 +364,7 @@ function EndpointCard({ title, rack, description, type }) {
         <span className="text-[10px] mono px-1.5 py-0.5 rounded bg-muted/40 text-muted-foreground uppercase">{type}</span>
       </div>
       <div className="mono text-lg font-semibold">{rack?.rack_code || "—"}</div>
-      <div className="text-xs text-muted-foreground mt-1">{rack?.row}{rack?.position ? `-${rack.position}` : ""} · {rack?.location}</div>
+      <div className="text-xs text-muted-foreground mt-1">{rack?.row}{rack?.position ? `-${rack.position}` : ""} · {[rack?.data_center, rack?.data_hall, rack?.cage].filter(Boolean).join(" / ") || rack?.location}</div>
       {description && <div className="text-sm text-muted-foreground mt-2 pt-2 border-t border-border">{description}</div>}
     </div>
   );

@@ -7,6 +7,31 @@
       "title": "Rack Code",
       "description": "Unique identifier e.g. R-A01"
     },
+    "environment": {
+      "type": "string",
+      "title": "Environment",
+      "enum": [
+        "PRD",
+        "UAT",
+        "DR"
+      ],
+      "description": "PRD & UAT share a data center (different cages, same data hall); DR is a separate data center"
+    },
+    "data_center": {
+      "type": "string",
+      "title": "Data Center",
+      "description": "e.g. HKG1 (shared by PRD/UAT), HKG2 (DR)"
+    },
+    "data_hall": {
+      "type": "string",
+      "title": "Data Hall",
+      "description": "Same hall for PRD & UAT in the shared data center"
+    },
+    "cage": {
+      "type": "string",
+      "title": "Cage",
+      "description": "PRD and UAT occupy different cages within the same data hall"
+    },
     "row": {
       "type": "string",
       "title": "Row"
@@ -22,7 +47,7 @@
     "location": {
       "type": "string",
       "title": "Location",
-      "description": "Floor / zone identifier"
+      "description": "Legacy free-text location (prefer data center / data hall / cage)"
     }
   },
   "required": [
