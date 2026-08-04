@@ -1,6 +1,6 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 import * as XLSX from 'npm:xlsx@0.18.5';
-import { mapCableType, rowOf, listAll } from "../../shared/importUtils.ts";
+import { mapCableType, rowOf, listAll, listAllStable } from "../../shared/importUtils.ts";
 
 // Parses a port code like "MM4AB05U53P01" given its rack code "AB05".
 // Returns { uPosition: "U53", portNumber: 1 }.
@@ -185,25 +185,28 @@ export default async function(req) {
       panelIdByKey[key] = panelIdByCode[panelCodeByKey[key]];
     }
 
-    // Ports keyed by `${panel_id}|${port_number}`.
-    const existingPorts = await listAll(admin.entities.Port, 5000);
+    // Ports keyed by `${panel_id}|${port_number}`. Use stable pagination so the
+    // dedup check sees every existing port (the -created_date sort is unstable
+    // under timestamp ties and skips records across pages → duplicate ports).
+    const existingPorts = await listAllStable(admin.entities.Port);
     const portIdByKey = {};
     existingPorts.forEach((p) => { portIdByKey[`${p.panel_id}|${p.port_number}`] = p.id; });
 
     const portsToCreate = [];
+    const seenDupKey = new Set(); // guards the same panel+port being added twice in one batch
     for (const key of Object.keys(portSet)) {
       const pt = portSet[key];
       const panelId = panelIdByKey[pt.panelKey];
       if (!panelId) continue;
       const dupKey = `${panelId}|${pt.portNumber}`;
-      if (!portIdByKey[dupKey]) {
-        portsToCreate.push({
-          panel_id: panelId,
-          port_number: pt.portNumber,
-          status: pt.status,
-          label: pt.label,
-        });
-      }
+      if (portIdByKey[dupKey] || seenDupKey.has(dupKey)) continue;
+      seenDupKey.add(dupKey);
+      portsToCreate.push({
+        panel_id: panelId,
+        port_number: pt.portNumber,
+        status: pt.status,
+        label: pt.label,
+      });
     }
     let newPorts = 0;
     if (portsToCreate.length) {
@@ -222,7 +225,7 @@ export default async function(req) {
     }
 
     // ---- Connections (dedup by from|to) ----
-    const existingConns = await listAll(admin.entities.Connection, 5000);
+    const existingConns = await listAllStable(admin.entities.Connection);
     const connSeen = new Set();
     existingConns.forEach((c) => { connSeen.add(`${c.from_port_id}|${c.to_port_id}`); });
 

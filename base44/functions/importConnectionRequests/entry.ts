@@ -1,6 +1,6 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 import * as XLSX from 'npm:xlsx@0.18.5';
-import { mapCableType, rowOf, listAll } from "../../shared/importUtils.ts";
+import { mapCableType, rowOf, listAll, listAllStable } from "../../shared/importUtils.ts";
 
 // Normalize a spreadsheet header (which may contain newlines / parens) to a
 // lowercase space-delimited token string for fuzzy matching.
@@ -296,7 +296,7 @@ export default async function(req) {
 
     if (designed.length) {
       const updatedReqIds = new Set(toUpdate.map((u) => u.id));
-      const allConns = await listAll(admin.entities.Connection, 5000);
+      const allConns = await listAllStable(admin.entities.Connection);
 
       // Release connections previously assigned to requests we are updating,
       // so their redesigned path can claim the correct segments.
@@ -354,7 +354,7 @@ export default async function(req) {
 
     // ---- Generate A/B patch-cord labels for every request in this batch ----
     let labelsGenerated = 0;
-    const allPorts = designed.length ? await listAll(admin.entities.Port, 5000) : [];
+    const allPorts = designed.length ? await listAllStable(admin.entities.Port) : [];
     const portById = {};
     allPorts.forEach((p) => { portById[p.id] = p; });
 

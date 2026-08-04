@@ -30,3 +30,24 @@ export async function listAll(entity, size = 2000, maxSkip = 20000) {
   }
   return out;
 }
+
+// Paginate an entity list with a STABLE order (no sort) and client-side id
+// dedup. Use this for dedup checks where you must see every record: the
+// -created_date sort in listAll() is unstable under timestamp ties (many
+// records share one timestamp) and can skip records across pages, which is
+// exactly how duplicate ports/connections were created on re-import.
+export async function listAllStable(entity, size = 2000, max = 40000) {
+  const out = [];
+  let skip = 0;
+  const seen = new Set();
+  while (true) {
+    const batch = await entity.list(null, size, skip);
+    for (const item of batch) {
+      if (!seen.has(item.id)) { seen.add(item.id); out.push(item); }
+    }
+    if (batch.length < size) break;
+    skip += size;
+    if (skip > max) break;
+  }
+  return out;
+}
