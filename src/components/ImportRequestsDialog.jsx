@@ -57,13 +57,18 @@ export default function ImportRequestsDialog({ open, onOpenChange, onSaved }) {
               <input type="file" accept=".xlsx,.xls" className="hidden" onChange={(e) => setFile(e.target.files?.[0] || null)} />
             </label>
             <p className="text-xs text-muted-foreground">
-              Expected columns: Uniq ID, Rack A, Hostname A, Source Interface A, Cable Type A, Rack B, Hostname B, Source Interface B.
+              Expected columns: Uniq ID, Rack A, Hostname A, Source Interface A, Cable Type A, Rack B, Hostname B, Source Interface B. Optional: Panel Connection Name #1–4 (designed path), A/B End Label.
             </p>
           </div>
         ) : (
           <div className="space-y-3">
             <Stat label="Rows parsed" value={result.rowsParsed} />
             <Stat label="Requests created" value={result.requestsCreated} />
+            <Stat label="Designed paths" value={result.designedPaths} />
+            <Stat label="Connections assigned" value={result.connectionsAssigned} />
+            <Stat label="Hops unmatched" value={result.hopsUnmatched} />
+            <Stat label="Hops already taken" value={result.hopsTaken} />
+            <Stat label="Ports marked used" value={result.portsMarkedUsed} />
             <Stat label="Duplicates skipped" value={result.duplicatesSkipped} />
             <Stat label="Rows without rack" value={result.rowsSkipped + result.skippedNoRack} />
             <Stat label="Racks auto-created" value={result.racksCreated} />

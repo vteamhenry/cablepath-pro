@@ -40,6 +40,15 @@ function extractFields(row) {
     else if (nk.startsWith("rack b starting")) f.ruB = v;
     else if (nk === "hostname b") f.hostB = v;
     else if (nk.startsWith("source interface b")) f.ifB = v;
+    else if (nk.startsWith("panel connection name")) {
+      const m = nk.match(/(\d+)/);
+      if (m) {
+        f.panelConns = f.panelConns || [];
+        f.panelConns[parseInt(m[1], 10) - 1] = v;
+      }
+    }
+    else if (nk === "a end label") f.aEndLabel = v;
+    else if (nk === "b end label") f.bEndLabel = v;
   }
   return f;
 }
@@ -128,6 +137,7 @@ export default async function(req) {
     existingReqs.forEach((r) => { if (r.request_number) existingNumbers.add(r.request_number); });
 
     const toCreate = [];
+    const pathByIndex = []; // designed hop labels per toCreate entry
     let skippedNoRack = 0;
     let duplicates = 0;
     let rowsSkipped = 0;
@@ -149,12 +159,19 @@ export default async function(req) {
       const cableType = mapCableType(f.cableA);
       const aDesc = buildDescription(f.hostA, f.ifA, f.ruA, f.brandA, f.modelA);
       const bDesc = buildDescription(f.hostB, f.ifB, f.ruB);
+      const hops = (f.panelConns || [])
+        .map((h) => String(h || "").trim())
+        .filter(Boolean);
+      const hasPath = hops.length > 0;
+
       const noteParts = [];
       if (f.uniqId) noteParts.push(`ID:${f.uniqId}`);
       if (f.requestDate) noteParts.push(`Date:${fmtDate(f.requestDate)}`);
       if (f.platform) noteParts.push(`Platform:${String(f.platform).trim()}`);
       if (f.connA) noteParts.push(`Connector:${String(f.connA).trim()}`);
       if (f.speed) noteParts.push(`Speed:${String(f.speed).trim()}`);
+      if (hasPath) noteParts.push(`Path:${hops.join(" > ")}`);
+      if (f.aEndLabel) noteParts.push(`A-Label:${String(f.aEndLabel).replace(/\s+/g, " ").trim().slice(0, 160)}`);
 
       toCreate.push({
         request_number: requestNumber,
@@ -165,18 +182,75 @@ export default async function(req) {
         b_end_description: bDesc,
         cable_type: cableType,
         priority: "medium",
-        status: "new",
+        status: hasPath ? "designed" : "new",
         notes: noteParts.join(" · "),
       });
+      pathByIndex.push(hops);
     }
 
     let requestsCreated = 0;
+    const createdReqs = [];
     if (toCreate.length) {
       for (let i = 0; i < toCreate.length; i += 500) {
         const chunk = toCreate.slice(i, i + 500);
         const created = await admin.entities.CablingRequest.bulkCreate(chunk);
+        createdReqs.push(...created);
         requestsCreated += created.length;
       }
+    }
+
+    // ---- Assign designed paths to installed backbone connections ----
+    let designedPaths = 0;
+    let connectionsAssigned = 0;
+    let hopsUnmatched = 0;
+    let hopsTaken = 0;
+    let portsMarkedUsed = 0;
+
+    const designed = [];
+    for (let i = 0; i < createdReqs.length; i++) {
+      if (pathByIndex[i] && pathByIndex[i].length) {
+        designed.push({ req: createdReqs[i], hops: pathByIndex[i] });
+      }
+    }
+    designedPaths = designed.length;
+
+    if (designed.length) {
+      const allConns = await listAll(admin.entities.Connection, 5000);
+      const labelToConns = {};
+      for (const c of allConns) {
+        if (!c.label) continue;
+        (labelToConns[c.label] = labelToConns[c.label] || []).push(c);
+      }
+
+      const connUpdates = [];
+      const portUpdatesMap = {};
+      for (const { req, hops } of designed) {
+        hops.forEach((label, idx) => {
+          const conns = labelToConns[label];
+          if (!conns || !conns.length) { hopsUnmatched++; return; }
+          for (const c of conns) {
+            if (c.request_id) { hopsTaken++; continue; }
+            connUpdates.push({
+              id: c.id,
+              request_id: req.id,
+              sequence: idx + 1,
+              status: "installed",
+            });
+            connectionsAssigned++;
+            if (c.from_port_id) portUpdatesMap[c.from_port_id] = { id: c.from_port_id, status: "used" };
+            if (c.to_port_id) portUpdatesMap[c.to_port_id] = { id: c.to_port_id, status: "used" };
+          }
+        });
+      }
+
+      for (let i = 0; i < connUpdates.length; i += 500) {
+        await admin.entities.Connection.bulkUpdate(connUpdates.slice(i, i + 500));
+      }
+      const portUpdates = Object.values(portUpdatesMap);
+      for (let i = 0; i < portUpdates.length; i += 500) {
+        await admin.entities.Port.bulkUpdate(portUpdates.slice(i, i + 500));
+      }
+      portsMarkedUsed = portUpdates.length;
     }
 
     return Response.json({
@@ -186,6 +260,11 @@ export default async function(req) {
       requestsCreated,
       duplicatesSkipped: duplicates,
       skippedNoRack,
+      designedPaths,
+      connectionsAssigned,
+      hopsUnmatched,
+      hopsTaken,
+      portsMarkedUsed,
     });
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });
