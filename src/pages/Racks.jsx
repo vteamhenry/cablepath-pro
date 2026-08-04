@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
 import { portUtilization, StatusBadge } from "@/lib/cabling";
-import { Plus, Server, ChevronDown, ChevronRight, Trash2, Cable } from "lucide-react";
+import { Plus, Server, ChevronDown, ChevronRight, Trash2, Cable, Layers } from "lucide-react";
+import BulkPortStatusDialog from "@/components/BulkPortStatusDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,6 +17,8 @@ export default function Racks() {
   const [expanded, setExpanded] = useState(null);
   const [addRackOpen, setAddRackOpen] = useState(false);
   const [addPanelFor, setAddPanelFor] = useState(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const qc = useQueryClient();
 
   const { data, isLoading } = useQuery({
@@ -101,6 +104,20 @@ export default function Racks() {
     } catch (err) { toast({ title: "Error", description: err.message, variant: "destructive" }); }
   };
 
+  const bulkUpdatePorts = async (portIds, newStatus) => {
+    setBulkBusy(true);
+    try {
+      const updates = portIds.map((id) => ({ id, status: newStatus }));
+      await base44.entities.Port.bulkUpdate(updates);
+      toast({ title: "Ports updated", description: `${portIds.length} port(s) set to ${newStatus}` });
+      refresh();
+    } catch (err) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
   if (isLoading) return <div className="h-8 w-48 bg-muted/40 rounded animate-pulse" />;
 
   const { racks, panels, ports } = data;
@@ -111,28 +128,33 @@ export default function Racks() {
         title="Racks & Panels"
         subtitle="Physical infrastructure inventory"
         action={
-          <Dialog open={addRackOpen} onOpenChange={setAddRackOpen}>
-            <DialogTrigger asChild>
-              <Button size="sm" className="bg-accent text-accent-foreground hover:bg-accent/90">
-                <Plus className="w-4 h-4 mr-1" /> Add Rack
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="bg-card border-border">
-              <DialogHeader>
-                <DialogTitle>New Rack</DialogTitle>
-              </DialogHeader>
-              <form onSubmit={createRack} className="space-y-3">
-                <Field label="Rack Code *"><Input name="rack_code" placeholder="R-A01" className="mono" required /></Field>
-                <Field label="Row"><Input name="row" placeholder="A" className="mono" /></Field>
-                <Field label="Position"><Input name="position" placeholder="01" className="mono" /></Field>
-                <Field label="Location"><Input name="location" placeholder="Floor 1" defaultValue="Floor 1" className="mono" /></Field>
-                <Field label="Description"><Input name="description" placeholder="Edge switch row" /></Field>
-                <DialogFooter>
-                  <Button type="submit">Create Rack</Button>
-                </DialogFooter>
-              </form>
-            </DialogContent>
-          </Dialog>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setBulkOpen(true)} disabled={bulkBusy}>
+              <Layers className="w-4 h-4 mr-1" /> Bulk Edit Ports
+            </Button>
+            <Dialog open={addRackOpen} onOpenChange={setAddRackOpen}>
+              <DialogTrigger asChild>
+                <Button size="sm" className="bg-accent text-accent-foreground hover:bg-accent/90">
+                  <Plus className="w-4 h-4 mr-1" /> Add Rack
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="bg-card border-border">
+                <DialogHeader>
+                  <DialogTitle>New Rack</DialogTitle>
+                </DialogHeader>
+                <form onSubmit={createRack} className="space-y-3">
+                  <Field label="Rack Code *"><Input name="rack_code" placeholder="R-A01" className="mono" required /></Field>
+                  <Field label="Row"><Input name="row" placeholder="A" className="mono" /></Field>
+                  <Field label="Position"><Input name="position" placeholder="01" className="mono" /></Field>
+                  <Field label="Location"><Input name="location" placeholder="Floor 1" defaultValue="Floor 1" className="mono" /></Field>
+                  <Field label="Description"><Input name="description" placeholder="Edge switch row" /></Field>
+                  <DialogFooter>
+                    <Button type="submit">Create Rack</Button>
+                  </DialogFooter>
+                </form>
+              </DialogContent>
+            </Dialog>
+          </div>
         }
       />
 
@@ -212,6 +234,15 @@ export default function Racks() {
           </div>
         )}
       </div>
+
+      <BulkPortStatusDialog
+        open={bulkOpen}
+        onOpenChange={setBulkOpen}
+        racks={racks}
+        panels={panels}
+        ports={ports}
+        onApply={bulkUpdatePorts}
+      />
     </div>
   );
 }
