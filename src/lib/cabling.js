@@ -2,17 +2,21 @@
 
 /**
  * Auto-design a cabling path between End-A and End-B racks.
- * Strategy: find panels of matching cable_type in rack A and rack B,
- * pick the first available port on each, and create a panel-to-panel connection.
- * If both ends are in the same rack, use a direct connection between two ports
- * on the same panel.
  *
- * Returns { connections: [{from_port, to_port, connection_type, label}], portsToReserve: [{id, label}] }
- * or { error } when no available ports found.
+ * The imported panel-to-panel mapping (connections with no request_id) is the
+ * fixed, already-installed infrastructure. Auto-design traces that installed
+ * graph to determine which panel ports are used to reach B from A.
+ *
+ * Same-rack requests use a direct two-port link on one panel.
+ * Multi-hop manual design picks available ports across chosen intermediate panels.
+ *
+ * Returns { connections, portsToReserve, routedViaInstalled? } or { error }.
  */
-export async function designCablingPath({ request, panels, ports, intermediatePanels = [] }) {
-  const matchingPanels = panels.filter((p) => p.type === request.cable_type);
+export async function designCablingPath({ request, panels, ports, connections = [], intermediatePanels = [] }) {
+  const panelById = {}; panels.forEach((p) => (panelById[p.id] = p));
+  const portById = {}; ports.forEach((p) => (portById[p.id] = p));
 
+  const matchingPanels = panels.filter((p) => p.type === request.cable_type);
   const aPanels = matchingPanels.filter((p) => p.rack_id === request.a_end_rack_id);
   const bPanels = matchingPanels.filter((p) => p.rack_id === request.b_end_rack_id);
 
@@ -47,75 +51,105 @@ export async function designCablingPath({ request, panels, ports, intermediatePa
     };
   }
 
-  // Validate intermediate panels — each needs at least 2 available ports (in + out)
-  const intermediateData = [];
-  for (const ip of intermediatePanels) {
-    const ipPorts = ports
-      .filter((p) => p.panel_id === ip.id && p.status === "available")
-      .sort((a, b) => a.port_number - b.port_number);
-    if (ipPorts.length < 2) {
-      return { error: `Intermediate panel ${ip.panel_code} needs at least 2 available ports (has ${ipPorts.length})` };
+  // Multi-hop manual design (intermediate panels chosen by the user)
+  if (intermediatePanels.length > 0) {
+    const intermediateData = [];
+    for (const ip of intermediatePanels) {
+      const ipPorts = ports
+        .filter((p) => p.panel_id === ip.id && p.status === "available")
+        .sort((a, b) => a.port_number - b.port_number);
+      if (ipPorts.length < 2) {
+        return { error: `Intermediate panel ${ip.panel_code} needs at least 2 available ports (has ${ipPorts.length})` };
+      }
+      intermediateData.push({ panel: ip, inPort: ipPorts[0], outPort: ipPorts[1] });
     }
-    intermediateData.push({ panel: ip, inPort: ipPorts[0], outPort: ipPorts[1] });
-  }
-
-  // No intermediates → single hop A→B
-  if (intermediatePanels.length === 0) {
     const aResult = findAvailablePorts(aPanels, 1);
     const bResult = findAvailablePorts(bPanels, 1);
     if (!aResult) return { error: "No available ports at A-end panels" };
     if (!bResult) return { error: "No available ports at B-end panels" };
-    const aPort = aResult.ports[0], bPort = bResult.ports[0];
-    const label = makeLabel(request.request_number, aResult.panel.panel_code, aPort.port_number, bResult.panel.panel_code, bPort.port_number);
-    return {
-      connections: [{ from_port: aPort, to_port: bPort, connection_type: "panel_to_panel", sequence: 1, label }],
-      portsToReserve: [
-        { id: aPort.id, label, connected_port_id: bPort.id },
-        { id: bPort.id, label, connected_port_id: aPort.id },
-      ],
-      aPanel: aResult.panel, bPanel: bResult.panel,
-    };
+    const chain = [{ port: aResult.ports[0], panel: aResult.panel }];
+    for (const id of intermediateData) {
+      chain.push({ port: id.inPort, panel: id.panel });
+      chain.push({ port: id.outPort, panel: id.panel });
+    }
+    chain.push({ port: bResult.ports[0], panel: bResult.panel });
+    const outConnections = [];
+    const portsToReserve = [];
+    const seen = new Set();
+    for (let i = 0; i < chain.length - 1; i++) {
+      const from = chain[i], to = chain[i + 1];
+      const isJumper = from.panel.id === to.panel.id;
+      const label = makeLabel(request.request_number, from.panel.panel_code, from.port.port_number, to.panel.panel_code, to.port.port_number);
+      outConnections.push({ from_port: from.port, to_port: to.port, connection_type: isJumper ? "direct" : "panel_to_panel", sequence: i + 1, label });
+      if (!seen.has(from.port.id)) { seen.add(from.port.id); portsToReserve.push({ id: from.port.id, label, connected_port_id: to.port.id }); }
+      if (!seen.has(to.port.id)) { seen.add(to.port.id); portsToReserve.push({ id: to.port.id, label, connected_port_id: from.port.id }); }
+    }
+    return { connections: outConnections, portsToReserve, aPanel: aResult.panel, bPanel: bResult.panel, intermediates: intermediateData.map((d) => d.panel) };
   }
 
-  // Multi-hop: A → I1.in → I1.out → I2.in → I2.out → ... → B
-  const aResult = findAvailablePorts(aPanels, 1);
-  const bResult = findAvailablePorts(bPanels, 1);
-  if (!aResult) return { error: "No available ports at A-end panels" };
-  if (!bResult) return { error: "No available ports at B-end panels" };
-
-  // Build the chain of {port, panel} hops
-  const chain = [{ port: aResult.ports[0], panel: aResult.panel }];
-  for (const id of intermediateData) {
-    chain.push({ port: id.inPort, panel: id.panel });
-    chain.push({ port: id.outPort, panel: id.panel });
+  // ---- Auto-design across racks: trace the installed (imported) panel-to-panel mapping ----
+  // Imported connections carry no request_id — they are fixed, already-installed infrastructure.
+  const installed = (connections || []).filter((c) => !c.request_id);
+  const adj = {};
+  for (const c of installed) {
+    const fp = portById[c.from_port_id], tp = portById[c.to_port_id];
+    if (!fp || !tp) continue;
+    const fpPanel = panelById[fp.panel_id], tpPanel = panelById[tp.panel_id];
+    if (!fpPanel || !tpPanel) continue;
+    if (fpPanel.type !== request.cable_type || tpPanel.type !== request.cable_type) continue;
+    (adj[fp.id] = adj[fp.id] || []).push({ to: tp.id, conn: c });
+    (adj[tp.id] = adj[tp.id] || []).push({ to: fp.id, conn: c });
   }
-  chain.push({ port: bResult.ports[0], panel: bResult.panel });
 
-  const connections = [];
-  const portsToReserve = [];
-  const seen = new Set();
-  for (let i = 0; i < chain.length - 1; i++) {
-    const from = chain[i], to = chain[i + 1];
-    const isJumper = from.panel.id === to.panel.id;
-    const label = makeLabel(request.request_number, from.panel.panel_code, from.port.port_number, to.panel.panel_code, to.port.port_number);
-    connections.push({
-      from_port: from.port,
-      to_port: to.port,
+  const aStartPorts = ports.filter((p) => {
+    const panel = panelById[p.panel_id];
+    return panel && panel.rack_id === request.a_end_rack_id && panel.type === request.cable_type;
+  });
+  const isBPort = (portId) => {
+    const p = portById[portId];
+    if (!p) return false;
+    const panel = panelById[p.panel_id];
+    return panel && panel.rack_id === request.b_end_rack_id;
+  };
+
+  // BFS for the shortest installed route A → B
+  let best = null;
+  const visited = new Set();
+  const queue = aStartPorts.map((p) => ({ portId: p.id, path: [p.id], conns: [] }));
+  while (queue.length) {
+    const node = queue.shift();
+    if (visited.has(node.portId)) continue;
+    visited.add(node.portId);
+    if (node.path.length > 1 && isBPort(node.portId)) { best = node; break; }
+    for (const n of adj[node.portId] || []) {
+      if (node.path.includes(n.to)) continue;
+      queue.push({ portId: n.to, path: [...node.path, n.to], conns: [...node.conns, n.conn] });
+    }
+  }
+
+  if (!best) {
+    return { error: `No installed ${request.cable_type} route found between A-end and B-end racks. Import the panel-to-panel mapping first.` };
+  }
+
+  const outConnections = [];
+  for (let i = 0; i < best.conns.length; i++) {
+    const fromPort = portById[best.path[i]];
+    const toPort = portById[best.path[i + 1]];
+    const fromPanel = panelById[fromPort.panel_id];
+    const toPanel = panelById[toPort.panel_id];
+    const isJumper = fromPanel.id === toPanel.id;
+    const label = makeLabel(request.request_number, fromPanel.panel_code, fromPort.port_number, toPanel.panel_code, toPort.port_number);
+    outConnections.push({
+      from_port: fromPort,
+      to_port: toPort,
       connection_type: isJumper ? "direct" : "panel_to_panel",
       sequence: i + 1,
       label,
     });
-    if (!seen.has(from.port.id)) { seen.add(from.port.id); portsToReserve.push({ id: from.port.id, label, connected_port_id: to.port.id }); }
-    if (!seen.has(to.port.id)) { seen.add(to.port.id); portsToReserve.push({ id: to.port.id, label, connected_port_id: from.port.id }); }
   }
 
-  return {
-    connections,
-    portsToReserve,
-    aPanel: aResult.panel,
-    bPanel: bResult.panel,
-    intermediates: intermediateData.map((d) => d.panel),
-  };
+  // Ports belong to the fixed installed plant — do not modify their status.
+  return { connections: outConnections, portsToReserve: [], routedViaInstalled: true };
 }
 
 /** Generate a technical cable label string */

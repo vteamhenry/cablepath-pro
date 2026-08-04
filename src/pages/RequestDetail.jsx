@@ -28,17 +28,27 @@ export default function RequestDetail() {
   const { data, isLoading } = useQuery({
     queryKey: ["request-detail", id],
     queryFn: async () => {
-      const [request, racks, panels, ports, connections, workOrders, allRequests, allWO] = await Promise.all([
+      const fetchAll = async (entity, size = 2000) => {
+        const out = []; let skip = 0;
+        while (true) {
+          const batch = await entity.list(size, size, skip);
+          out.push(...batch);
+          if (batch.length < size) break;
+          skip += size; if (skip > 20000) break;
+        }
+        return out;
+      };
+      const [request, racks, panels, ports, allConnections, workOrders, allRequests, allWO] = await Promise.all([
         base44.entities.CablingRequest.get(id),
         base44.entities.Rack.list(),
         base44.entities.Panel.list(),
-        base44.entities.Port.list(1000),
-        base44.entities.Connection.filter({ request_id: id }),
+        fetchAll(base44.entities.Port),
+        fetchAll(base44.entities.Connection),
         base44.entities.WorkOrder.filter({ request_id: id }),
         base44.entities.CablingRequest.list(),
         base44.entities.WorkOrder.list(),
       ]);
-      return { request, racks, panels, ports, connections, workOrders, allRequests, allWO };
+      return { request, racks, panels, ports, allConnections, workOrders, allRequests, allWO };
     },
   });
 
@@ -59,7 +69,7 @@ export default function RequestDetail() {
 
   const aRack = rackMap[r.a_end_rack_id];
   const bRack = rackMap[r.b_end_rack_id];
-  const connections = data?.connections || [];
+  const connections = (data?.allConnections || []).filter((c) => c.request_id === id);
 
   const designPath = async (intermediatePanelIds = []) => {
     setDesigning(true);
@@ -67,7 +77,7 @@ export default function RequestDetail() {
       const intermediatePanels = intermediatePanelIds
         .map((pid) => data.panels.find((p) => p.id === pid))
         .filter(Boolean);
-      const result = await designCablingPath({ request: r, panels: data.panels, ports: data.ports, intermediatePanels });
+      const result = await designCablingPath({ request: r, panels: data.panels, ports: data.ports, connections: data.allConnections, intermediatePanels });
       if (result.error) { toast({ title: "Cannot design path", description: result.error, variant: "destructive" }); return; }
       // Create connection records
       for (const c of result.connections) {
@@ -87,8 +97,8 @@ export default function RequestDetail() {
       }
       // Update request status
       await base44.entities.CablingRequest.update(r.id, { status: "designed" });
-      const hopCount = (intermediatePanels?.length || 0) + 1;
-      toast({ title: "Path designed", description: `${result.connections.length} connection(s) · ${hopCount} hop${hopCount > 1 ? "s" : ""}` });
+      const hopCount = result.connections.length;
+      toast({ title: "Path designed", description: `${hopCount} hop${hopCount > 1 ? "s" : ""} routed via installed mapping` });
       setMultiHopOpen(false);
       setSelectedIntermediates([]);
       qc.invalidateQueries(["request-detail", id]);
