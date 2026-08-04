@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/use-toast";
 import MultiHopDialog from "@/components/MultiHopDialog";
+import FloorPlanView from "@/components/FloorPlanView";
+import { Map as MapIcon } from "lucide-react";
 
 export default function RequestDetail() {
   const { id } = useParams();
@@ -265,6 +267,21 @@ export default function RequestDetail() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <EndpointCard title="A-End" rack={aRack} description={r.a_end_description} type={r.cable_type} />
         <EndpointCard title="B-End" rack={bRack} description={r.b_end_description} type={r.cable_type} />
+      </div>
+
+      {/* Floor plan visualization */}
+      <div className="tech-card rounded-xl p-6">
+        <h3 className="text-sm font-semibold mb-4 flex items-center gap-2">
+          <MapIcon className="w-4 h-4 text-accent" /> Floor Plan — Route Overview
+        </h3>
+        <FloorPlanView
+          racks={data.racks}
+          connections={connections}
+          portMap={portMap}
+          panelMap={panelMap}
+          aRackId={r.a_end_rack_id}
+          bRackId={r.b_end_rack_id}
+        />
       </div>
 
       {/* Path visualization */}
