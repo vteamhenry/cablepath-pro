@@ -38,7 +38,10 @@ export default function Requests() {
   const filtered = useMemo(() => {
     let list = data?.requests || [];
     if (filter !== "all") list = list.filter((r) => r.status === filter);
-    if (envFilter !== "all") list = list.filter((r) => r.environment === envFilter);
+    if (envFilter !== "all") list = list.filter((r) => {
+      const env = r.environment || rackMap[r.a_end_rack_id]?.environment || rackMap[r.b_end_rack_id]?.environment;
+      return env === envFilter;
+    });
     if (search) {
       const s = search.toLowerCase();
       list = list.filter((r) =>
