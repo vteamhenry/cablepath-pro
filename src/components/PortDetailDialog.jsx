@@ -53,16 +53,21 @@ export default function PortDetailDialog({ port, panels, racks, ports, onClose }
     return { conn: c, backPort: (ports || []).find((p) => p.id === otherId) };
   });
 
-  // Unique back ports.
-  const backPorts = [];
-  const seenBack = new Set();
+  // Unique back ports, collecting both forward (label) and reverse (alt_label)
+  // connection names for each — e.g. UTP-AB13-X13#001 and UTP-X13-AB13#001.
+  const backEntries = [];
+  const seenBack = new Map();
   for (const bl of backLinks) {
-    if (bl.backPort && !seenBack.has(bl.backPort.id)) {
-      seenBack.add(bl.backPort.id);
-      backPorts.push(bl.backPort);
+    if (!bl.backPort) continue;
+    if (!seenBack.has(bl.backPort.id)) {
+      const entry = { backPort: bl.backPort, labels: new Set() };
+      seenBack.set(bl.backPort.id, entry);
+      backEntries.push(entry);
     }
+    if (bl.conn.label) seenBack.get(bl.backPort.id).labels.add(bl.conn.label);
+    if (bl.conn.alt_label) seenBack.get(bl.backPort.id).labels.add(bl.conn.alt_label);
   }
-  const backPortIds = backPorts.map((p) => p.id);
+  const backPortIds = backEntries.map((e) => e.backPort.id);
 
   // Connections assigned to a cabling request → connected device info.
   const deviceLinks = portConns
@@ -118,6 +123,9 @@ export default function PortDetailDialog({ port, panels, racks, ports, onClose }
             <div className="flex items-center justify-between">
               <div>
                 <div className="mono text-lg font-semibold">
+                  {port.label || `${rack?.rack_code || ""} · ${panel?.panel_code || ""} · #${port.port_number}`}
+                </div>
+                <div className="text-xs text-muted-foreground mt-0.5 mono">
                   {rack?.rack_code} · {panel?.panel_code} · #{port.port_number}
                 </div>
                 <div className="text-xs text-muted-foreground mt-0.5">
@@ -126,35 +134,28 @@ export default function PortDetailDialog({ port, panels, racks, ports, onClose }
               </div>
               <StatusBadge status={port.status} />
             </div>
-            {port.label && (
-              <div className="text-[11px] mono text-muted-foreground border-t border-border pt-2">
-                Label: <span className="text-foreground">{port.label}</span>
-              </div>
-            )}
           </div>
 
           {/* Back-connected panel port (via backbone connections) */}
           <Section icon={<CableIcon className="w-3.5 h-3.5" />} title="Back-connected panel port (via backbone)">
             {isLoading ? (
               <Row><Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground" /></Row>
-            ) : backPorts.length ? (
+            ) : backEntries.length ? (
               <div className="space-y-2">
-                {backPorts.map((bp) => {
-                  const labels = backLinks.filter((bl) => bl.backPort?.id === bp.id).map((bl) => bl.conn.label);
+                {backEntries.map(({ backPort: bp, labels }) => {
+                  const labelArr = Array.from(labels);
                   return (
                     <div key={bp.id} className="rounded-md border border-border bg-card/50 p-3 space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="mono text-sm text-accent">{portRef(bp, panels, racks)}</span>
+                        <span className="mono text-sm text-accent">{bp.label || portRef(bp, panels, racks)}</span>
                         <StatusBadge status={bp.status} />
                       </div>
-                      {bp.label && (
-                        <div className="text-[11px] mono text-muted-foreground">Label: {bp.label}</div>
-                      )}
-                      {labels.filter(Boolean).length > 0 && (
+                      <div className="text-[11px] mono text-muted-foreground">{portRef(bp, panels, racks)}</div>
+                      {labelArr.length > 0 && (
                         <div>
                           <div className="text-[11px] mono text-muted-foreground mb-1">Connection name(s):</div>
                           <div className="flex flex-wrap gap-1.5">
-                            {labels.filter(Boolean).map((lab, i) => (
+                            {labelArr.map((lab, i) => (
                               <span key={i} className="mono text-[10px] px-2 py-0.5 rounded bg-muted/40 border border-border text-foreground">
                                 {lab}
                               </span>
