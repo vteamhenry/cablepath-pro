@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
 import { portUtilization, StatusBadge, EnvBadge, ENVIRONMENTS, CABLE_TYPES, CableTypeBadge } from "@/lib/cabling";
-import { Plus, Server, ChevronDown, ChevronRight, Trash2, Cable, Layers, FileSpreadsheet } from "lucide-react";
+import { Plus, Server, ChevronDown, ChevronRight, Trash2, Cable, Layers, FileSpreadsheet, Download } from "lucide-react";
 import BulkPortStatusDialog from "@/components/BulkPortStatusDialog";
 import ImportMappingDialog from "@/components/ImportMappingDialog";
 import PortDetailDialog from "@/components/PortDetailDialog";
@@ -22,6 +22,7 @@ export default function Racks() {
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [envFilter, setEnvFilter] = useState("all");
   const [selectedPort, setSelectedPort] = useState(null);
   const qc = useQueryClient();
@@ -51,6 +52,32 @@ export default function Racks() {
   });
 
   const refresh = () => qc.invalidateQueries(["racks-page"]);
+
+  const exportMapping = async () => {
+    setExporting(true);
+    try {
+      const res = await base44.functions.invoke("exportPortMapping", {});
+      const data = res.data || res;
+      if (data?.error) throw new Error(data.error);
+      const binary = atob(data.file);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = data.filename || "port-mapping.xlsx";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast({ title: "Export ready", description: `${data.count ?? 0} connections exported` });
+    } catch (err) {
+      toast({ title: "Export failed", description: err.message, variant: "destructive" });
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const createRack = async (e) => {
     e.preventDefault();
@@ -154,6 +181,9 @@ export default function Racks() {
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
               <FileSpreadsheet className="w-4 h-4 mr-1" /> Import Mapping
+            </Button>
+            <Button size="sm" variant="outline" onClick={exportMapping} disabled={exporting}>
+              <Download className="w-4 h-4 mr-1" /> {exporting ? "Exporting…" : "Export Mapping"}
             </Button>
             <Button size="sm" variant="outline" onClick={() => setBulkOpen(true)} disabled={bulkBusy}>
               <Layers className="w-4 h-4 mr-1" /> Bulk Edit Ports
