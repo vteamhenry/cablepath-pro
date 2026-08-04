@@ -67,7 +67,11 @@ export default async function(req) {
       const dst = parsePort(row.Destination_Port, conn.dstRack);
       if (!src || !dst) { skipped++; continue; }
       const cableType = mapCableType(row.Cable_Type || conn.cable);
-      const used = String(row.Status || "").toLowerCase() === "used";
+      // "Manual Adjustment (Y/N)" = "Y" means the port is in use by a manual
+      // adjustment (occupied without a connection request). Fall back to the
+      // legacy "Status" column for older files.
+      const adj = String(row["Manual Adjustment (Y/N)"] || "").trim().toUpperCase();
+      const used = adj ? adj === "Y" : String(row.Status || "").toLowerCase() === "used";
       const srcFace = normalizeFace(row.Source_Face);
       const dstFace = normalizeFace(row.Dest_Face);
       parsed.push({
@@ -75,6 +79,7 @@ export default async function(req) {
         dstRack: conn.dstRack, dstU: dst.uPosition, dstPort: dst.portNumber, dstCode: row.Destination_Port, dstFace,
         cableType, used,
         label: row.Connection_Name || row.Connection || `${conn.srcRack}-${conn.dstRack}#${src.portNumber}`,
+        altLabel: row.Alternative_Connection_Name || "",
       });
     }
 
@@ -245,6 +250,7 @@ export default async function(req) {
         connection_type: "panel_to_panel",
         status: p.used ? "installed" : "planned",
         label: p.label,
+        alt_label: p.altLabel || "",
         origin: "imported",
       });
       if (p.used) {

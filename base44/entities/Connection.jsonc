@@ -50,7 +50,12 @@
     "label": {
       "type": "string",
       "title": "Label",
-      "description": "Generated cable label for this segment"
+      "description": "Generated cable label for this segment (forward direction, e.g. MM-AB05-AB13#001)"
+    },
+    "alt_label": {
+      "type": "string",
+      "title": "Alternative Label",
+      "description": "Reverse-direction cable label (e.g. MM-AB13-AB05#001). Empty for request-designed connections."
     },
     "origin": {
       "type": "string",

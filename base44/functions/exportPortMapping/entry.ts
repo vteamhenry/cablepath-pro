@@ -2,23 +2,23 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 import * as XLSX from 'npm:xlsx@0.18.5';
 import { listAll, listAllStable } from "../../shared/importUtils.ts";
 
-// Column headers of the port-mapping import workbook, so the export round-trips
-// back into importPortMapping unchanged.
+// Column headers of the port-mapping workbook, matching the import file so the
+// export round-trips back into importPortMapping unchanged.
 const HEADERS = [
   "Connection",
+  "Connection_Name",
+  "Alternative_Connection_Name",
   "Source_Port",
   "Destination_Port",
   "Cable_Type",
-  "Status",
   "Source_Face",
   "Dest_Face",
-  "Connection_Name",
+  "Manual Adjustment (Y/N)",
 ];
 
-// Cable type -> short prefix used in port codes / the Connection column.
+// Cable type -> short prefix used in port codes / the Connection column / the
+// Cable_Type column.
 const CABLE_ABBR = { mm_fiber: "MM", sm_fiber: "SM", c6a_copper: "C6A" };
-// Cable type -> human label for the Cable_Type column.
-const CABLE_LABEL = { mm_fiber: "MM Fiber", sm_fiber: "SM Fiber", c6a_copper: "C6A UTP" };
 
 function cap(s) {
   const v = String(s || "");
@@ -78,28 +78,29 @@ export default async function(req) {
 
         const out = {};
         out[HEADERS[0]] = connCol;
-        out[HEADERS[1]] = sourcePort;
-        out[HEADERS[2]] = destPort;
-        out[HEADERS[3]] = CABLE_LABEL[fromPanel.type] || fromPanel.type || "";
-        out[HEADERS[4]] = used ? "used" : "available";
-        out[HEADERS[5]] = cap(fromPanel.side);
-        out[HEADERS[6]] = cap(toPanel.side);
-        out[HEADERS[7]] = c.label || connCol;
+        out[HEADERS[1]] = c.label || connCol;
+        out[HEADERS[2]] = c.alt_label || "";
+        out[HEADERS[3]] = sourcePort;
+        out[HEADERS[4]] = destPort;
+        out[HEADERS[5]] = abbr;
+        out[HEADERS[6]] = cap(fromPanel.side);
+        out[HEADERS[7]] = cap(toPanel.side);
+        out[HEADERS[8]] = used ? "Y" : "N";
         return out;
       })
       .filter(Boolean);
 
     // Sort by connection name then source port for a stable, readable file.
     mapped.sort((a, b) => {
-      const ca = a[HEADERS[7]] || "";
-      const cb = b[HEADERS[7]] || "";
+      const ca = a[HEADERS[1]] || "";
+      const cb = b[HEADERS[1]] || "";
       if (ca !== cb) return ca < cb ? -1 : 1;
-      return (a[HEADERS[1]] || "") < (b[HEADERS[1]] || "") ? -1 : 1;
+      return (a[HEADERS[3]] || "") < (b[HEADERS[3]] || "") ? -1 : 1;
     });
 
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.json_to_sheet(mapped, { header: HEADERS });
-    XLSX.utils.book_append_sheet(wb, ws, "Port Mapping");
+    XLSX.utils.book_append_sheet(wb, ws, "PatchPanelPortMapping");
     const b64 = XLSX.write(wb, { type: "base64", bookType: "xlsx" });
     const stamp = new Date().toISOString().slice(0, 10);
     return Response.json({ file: b64, filename: `port-mapping-${stamp}.xlsx`, count: mapped.length });
