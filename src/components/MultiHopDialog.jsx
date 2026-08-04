@@ -1,31 +1,37 @@
 import React, { useMemo } from "react";
-import { Route, ArrowRight, Cable, Loader2 } from "lucide-react";
+import { Route, ArrowRight, Cable, Loader2, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { suggestIntermediates } from "@/lib/cabling";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
 
 export default function MultiHopDialog({
-  open, onOpenChange, request, panels, racks, ports, selected, setSelected, onDesign, designing,
+  open, onOpenChange, request, panels, racks, ports, connections, selected, setSelected, onDesign, designing,
 }) {
   const rackMap = useMemo(() => {
     const m = {}; (racks || []).forEach((r) => (m[r.id] = r)); return m;
   }, [racks]);
 
-  // Candidate intermediates: matching cable_type, NOT in A or B rack, with ≥2 available ports
+  // Candidate intermediates ranked by how well their rack bridges A and B
+  // via the installed mapping (score 3 = links to both ends).
   const candidates = useMemo(() => {
-    if (!panels || !ports) return [];
-    return panels
-      .filter((p) => p.type === request.cable_type)
-      .filter((p) => p.rack_id !== request.a_end_rack_id && p.rack_id !== request.b_end_rack_id)
-      .map((p) => {
-        const avail = ports.filter((po) => po.panel_id === p.id && po.status === "available").length;
-        return { ...p, available: avail, rack: rackMap[p.rack_id] };
-      })
-      .filter((p) => p.available >= 2)
-      .sort((a, b) => a.panel_code.localeCompare(b.panel_code));
-  }, [panels, ports, request, rackMap]);
+    if (!panels || !ports || !request) return [];
+    return suggestIntermediates({ request, panels, ports, connections }).map((s) => ({
+      ...s.panel,
+      available: s.available,
+      rack: rackMap[s.rackId],
+      score: s.score,
+      linksA: s.linksA,
+      linksB: s.linksB,
+    }));
+  }, [panels, ports, request, connections, rackMap]);
+
+  const autoFind = () => {
+    if (!candidates.length) return;
+    setSelected([candidates[0].id]);
+  };
 
   const toggle = (panelId) => {
     setSelected((prev) =>
@@ -103,13 +109,19 @@ export default function MultiHopDialog({
 
         {/* Candidate list */}
         <div className="space-y-1.5 max-h-60 overflow-y-auto">
-          <div className="text-[11px] mono text-muted-foreground uppercase tracking-wider">Available Intermediate Panels ({candidates.length})</div>
+          <div className="flex items-center justify-between">
+            <div className="text-[11px] mono text-muted-foreground uppercase tracking-wider">Available Intermediate Panels ({candidates.length})</div>
+            <Button size="sm" variant="outline" onClick={autoFind} disabled={!candidates.length} className="h-6 text-[11px] gap-1">
+              <Wand2 className="w-3 h-3" /> Auto-Find Best
+            </Button>
+          </div>
           {candidates.length ? candidates.map((p) => (
-            <label key={p.id} className="flex items-center gap-3 rounded-md border border-border bg-muted/10 px-3 py-2 hover:bg-muted/20 cursor-pointer">
+            <label key={p.id} className={`flex items-center gap-3 rounded-md border px-3 py-2 hover:bg-muted/20 cursor-pointer ${selected.includes(p.id) ? "border-accent/40 bg-accent/5" : "border-border bg-muted/10"}`}>
               <Checkbox checked={selected.includes(p.id)} onCheckedChange={() => toggle(p.id)} />
               <Cable className="w-3.5 h-3.5 text-muted-foreground" />
               <span className="mono text-sm flex-1">{p.panel_code}</span>
-              <span className="text-xs text-muted-foreground">{p.name}</span>
+              {p.score === 3 && <span className="text-[10px] mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/20">A↔B</span>}
+              {p.score === 2 && <span className="text-[10px] mono px-1.5 py-0.5 rounded bg-accent/15 text-accent border border-accent/20">{p.linksA ? "A-link" : "B-link"}</span>}
               <span className="text-[11px] mono text-emerald-400 w-16 text-right">{p.available} free</span>
             </label>
           )) : (

@@ -160,6 +160,69 @@ export async function designCablingPath({ request, panels, ports, connections = 
   return { connections: outConnections, portsToReserve: [], routedViaInstalled: true };
 }
 
+/**
+ * Rank candidate intermediate panels for multi-hop design.
+ *
+ * Uses the installed (imported) panel-to-panel mapping to score each rack by
+ * how well it bridges the A-end and B-end racks:
+ *   score 3 — rack is directly linked to BOTH A and B (ideal A→I→B in 2 hops)
+ *   score 2 — rack is linked to only one end
+ *   score 1 — no installed link to either end (fallback by availability)
+ *
+ * Returns panels sorted by score, then available-port count, then panel_code.
+ */
+export function suggestIntermediates({ request, panels, ports, connections = [] }) {
+  const panelById = {}; panels.forEach((p) => (panelById[p.id] = p));
+  const portById = {}; ports.forEach((p) => (portById[p.id] = p));
+
+  const candidates = (panels || []).filter(
+    (p) =>
+      p.type === request.cable_type &&
+      p.rack_id !== request.a_end_rack_id &&
+      p.rack_id !== request.b_end_rack_id
+  );
+
+  // Rack-level adjacency from the installed mapping (matching type, non-faulty).
+  const neighbors = {};
+  const addLink = (a, b) => {
+    if (!a || !b || a === b) return;
+    (neighbors[a] = neighbors[a] || new Set()).add(b);
+    (neighbors[b] = neighbors[b] || new Set()).add(a);
+  };
+  for (const c of connections) {
+    if (c.request_id) continue; // only installed infrastructure
+    const fp = portById[c.from_port_id], tp = portById[c.to_port_id];
+    if (!fp || !tp) continue;
+    if (fp.status === "faulty" || tp.status === "faulty") continue;
+    const fPanel = panelById[fp.panel_id], tPanel = panelById[tp.panel_id];
+    if (!fPanel || !tPanel) continue;
+    if (fPanel.type !== request.cable_type || tPanel.type !== request.cable_type) continue;
+    addLink(fPanel.rack_id, tPanel.rack_id);
+  }
+
+  const aN = neighbors[request.a_end_rack_id] || new Set();
+  const bN = neighbors[request.b_end_rack_id] || new Set();
+
+  const scored = candidates
+    .map((p) => {
+      const available = (ports || []).filter((po) => po.panel_id === p.id && po.status === "available").length;
+      const linksA = aN.has(p.rack_id);
+      const linksB = bN.has(p.rack_id);
+      let score = 1;
+      if (linksA && linksB) score = 3;
+      else if (linksA || linksB) score = 2;
+      return { panel: p, rackId: p.rack_id, available, score, linksA, linksB };
+    })
+    .filter((s) => s.available >= 2)
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        b.available - a.available ||
+        a.panel.panel_code.localeCompare(b.panel.panel_code)
+    );
+  return scored;
+}
+
 /** Generate a technical cable label string */
 export function makeLabel(requestNumber, fromPanelCode, fromPort, toPanelCode, toPort) {
   const rn = (requestNumber || "CR").replace(/[^A-Z0-9-]/gi, "");

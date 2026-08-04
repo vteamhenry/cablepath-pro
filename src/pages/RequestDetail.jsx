@@ -277,6 +277,7 @@ export default function RequestDetail() {
         panels={data.panels}
         racks={data.racks}
         ports={data.ports}
+        connections={data.allConnections}
         selected={selectedIntermediates}
         setSelected={setSelectedIntermediates}
         onDesign={() => designPath(selectedIntermediates)}
