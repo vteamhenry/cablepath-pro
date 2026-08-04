@@ -3,18 +3,19 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
-import { StatusBadge, PRIORITY_COLORS, nextRequestNumber, EnvBadge, ENVIRONMENTS } from "@/lib/cabling";
-import { Plus, Search, ArrowRight, Cable } from "lucide-react";
+import { StatusBadge, PRIORITY_COLORS, EnvBadge, ENVIRONMENTS } from "@/lib/cabling";
+import { Plus, Search, ArrowRight, Cable, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger,
-} from "@/components/ui/dialog";
 import { toast } from "@/components/ui/use-toast";
+import RequestFormDialog from "@/components/RequestFormDialog";
+import ConfirmDialog from "@/components/ConfirmDialog";
 
 export default function Requests() {
   const [addOpen, setAddOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [envFilter, setEnvFilter] = useState("all");
@@ -52,31 +53,31 @@ export default function Requests() {
     return list;
   }, [data, filter, envFilter, search]);
 
-  const createRequest = async (e) => {
-    e.preventDefault();
-    const fd = new FormData(e.target);
-    const a = fd.get("a_end_rack_id");
-    const b = fd.get("b_end_rack_id");
-    if (!a || !b) { toast({ title: "Select both racks", variant: "destructive" }); return; }
+  const refresh = () => {
+    qc.invalidateQueries(["requests-page"]);
+    qc.invalidateQueries(["racks-page"]);
+    qc.invalidateQueries(["work-orders-page"]);
+  };
+
+  const deleteRequest = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      const number = nextRequestNumber(data?.requests || []);
-      await base44.entities.CablingRequest.create({
-        request_number: number,
-        customer: fd.get("customer"),
-        environment: fd.get("environment") || "PRD",
-        a_end_rack_id: a,
-        a_end_description: fd.get("a_end_description") || "",
-        b_end_rack_id: b,
-        b_end_description: fd.get("b_end_description") || "",
-        cable_type: fd.get("cable_type") || "fiber",
-        priority: fd.get("priority") || "medium",
-        status: "new",
-        notes: fd.get("notes") || "",
-      });
-      toast({ title: "Request created", description: number });
-      setAddOpen(false);
-      qc.invalidateQueries(["requests-page"]);
-    } catch (err) { toast({ title: "Error", description: err.message, variant: "destructive" }); }
+      const conns = await base44.entities.Connection.filter({ request_id: deleteTarget.id });
+      for (const c of conns) {
+        if (c.from_port_id) await base44.entities.Port.update(c.from_port_id, { status: "available", label: "", connected_port_id: "" });
+        if (c.to_port_id) await base44.entities.Port.update(c.to_port_id, { status: "available", label: "", connected_port_id: "" });
+      }
+      if (conns.length) await base44.entities.Connection.deleteMany({ request_id: deleteTarget.id });
+      await base44.entities.CablingRequest.delete(deleteTarget.id);
+      toast({ title: "Request deleted", description: deleteTarget.request_number });
+      setDeleteTarget(null);
+      refresh();
+    } catch (err) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } finally {
+      setDeleting(false);
+    }
   };
 
   if (isLoading) return <div className="h-8 w-48 bg-muted/40 rounded animate-pulse" />;
@@ -89,63 +90,27 @@ export default function Requests() {
         title="Cabling Requests"
         subtitle="Customer requirements from A-end to B-end"
         action={
-          <Dialog open={addOpen} onOpenChange={setAddOpen}>
-            <DialogTrigger asChild>
-              <Button size="sm" className="bg-accent text-accent-foreground hover:bg-accent/90">
-                <Plus className="w-4 h-4 mr-1" /> New Request
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="bg-card border-border max-w-lg">
-              <DialogHeader>
-                <DialogTitle>New Cabling Request</DialogTitle>
-              </DialogHeader>
-              <form onSubmit={createRequest} className="space-y-3">
-                <Field label="Customer *"><Input name="customer" placeholder="Acme Corp" required /></Field>
-                <Field label="Environment">
-                  <select name="environment" className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono" defaultValue="PRD">
-                    {ENVIRONMENTS.map((e) => <option key={e} value={e}>{e}</option>)}
-                  </select>
-                </Field>
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label="A-End Rack *">
-                    <select name="a_end_rack_id" className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono" required>
-                      <option value="">Select rack…</option>
-                      {racks.map((r) => <option key={r.id} value={r.id}>{r.rack_code}</option>)}
-                    </select>
-                  </Field>
-                  <Field label="B-End Rack *">
-                    <select name="b_end_rack_id" className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono" required>
-                      <option value="">Select rack…</option>
-                      {racks.map((r) => <option key={r.id} value={r.id}>{r.rack_code}</option>)}
-                    </select>
-                  </Field>
-                </div>
-                <Field label="A-End Description"><Input name="a_end_description" placeholder="Switch port Gi1/0/1" /></Field>
-                <Field label="B-End Description"><Input name="b_end_description" placeholder="Server NIC 1" /></Field>
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label="Cable Type">
-                    <select name="cable_type" className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono">
-                      <option value="fiber">fiber</option>
-                      <option value="copper">copper</option>
-                    </select>
-                  </Field>
-                  <Field label="Priority">
-                    <select name="priority" className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono">
-                      <option value="low">low</option>
-                      <option value="medium" selected>medium</option>
-                      <option value="high">high</option>
-                      <option value="critical">critical</option>
-                    </select>
-                  </Field>
-                </div>
-                <Field label="Notes"><Input name="notes" placeholder="Special requirements…" /></Field>
-                <DialogFooter>
-                  <Button type="submit">Create Request</Button>
-                </DialogFooter>
-              </form>
-            </DialogContent>
-          </Dialog>
+          <Button size="sm" className="bg-accent text-accent-foreground hover:bg-accent/90" onClick={() => setAddOpen(true)}>
+            <Plus className="w-4 h-4 mr-1" /> New Request
+          </Button>
         }
+      />
+
+      <RequestFormDialog
+        open={addOpen || !!editTarget}
+        onOpenChange={(o) => { if (!o) { setAddOpen(false); setEditTarget(null); } }}
+        racks={racks}
+        existing={data?.requests || []}
+        initial={editTarget}
+        onSaved={refresh}
+      />
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}
+        title="Delete cabling request?"
+        description={deleteTarget ? `This will permanently delete ${deleteTarget.request_number} and release its reserved ports.` : ""}
+        busy={deleting}
+        onConfirm={deleteRequest}
       />
 
       {/* Filters */}
@@ -209,6 +174,14 @@ export default function Requests() {
                   </div>
                 </div>
                 <StatusBadge status={r.status} />
+                <div className="flex gap-1 ml-2" onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
+                  <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setEditTarget(r)}>
+                    <Pencil className="w-3.5 h-3.5" />
+                  </Button>
+                  <Button size="icon" variant="ghost" className="h-8 w-8 hover:text-destructive" onClick={() => setDeleteTarget(r)}>
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
               </div>
             </div>
           </Link>
@@ -219,15 +192,6 @@ export default function Requests() {
           </div>
         )}
       </div>
-    </div>
-  );
-}
-
-function Field({ label, children }) {
-  return (
-    <div className="space-y-1.5">
-      <Label className="text-[11px] mono text-muted-foreground uppercase tracking-wider">{label}</Label>
-      {children}
     </div>
   );
 }

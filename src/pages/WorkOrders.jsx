@@ -4,13 +4,18 @@ import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
 import { StatusBadge, nextOrderNumber } from "@/lib/cabling";
-import { Calendar, User, ClipboardList, CheckCircle2, Pause, Play } from "lucide-react";
+import { Calendar, User, ClipboardList, CheckCircle2, Pause, Play, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/use-toast";
+import WorkOrderFormDialog from "@/components/WorkOrderFormDialog";
+import ConfirmDialog from "@/components/ConfirmDialog";
 
 export default function WorkOrders() {
   const qc = useQueryClient();
   const [filter, setFilter] = useState("all");
+  const [editTarget, setEditTarget] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: ["work-orders-page"],
@@ -43,11 +48,41 @@ export default function WorkOrders() {
     qc.invalidateQueries(["work-orders-page"]);
   };
 
+  const deleteWorkOrder = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await base44.entities.WorkOrder.delete(deleteTarget.id);
+      toast({ title: "Work order deleted", description: deleteTarget.order_number });
+      setDeleteTarget(null);
+      qc.invalidateQueries(["work-orders-page"]);
+    } catch (err) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   if (isLoading) return <div className="h-8 w-48 bg-muted/40 rounded animate-pulse" />;
 
   return (
     <div className="space-y-6">
       <PageHeader title="Work Orders" subtitle="Technician assignments and installation tracking" />
+
+      <WorkOrderFormDialog
+        open={!!editTarget}
+        onOpenChange={(o) => { if (!o) setEditTarget(null); }}
+        initial={editTarget}
+        onSaved={() => qc.invalidateQueries(["work-orders-page"])}
+      />
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}
+        title="Delete work order?"
+        description={deleteTarget ? `This will permanently delete ${deleteTarget.order_number}.` : ""}
+        busy={deleting}
+        onConfirm={deleteWorkOrder}
+      />
 
       <div className="flex gap-1 bg-muted/30 rounded-lg p-1 w-fit">
         {["all", "assigned", "in_progress", "completed", "on_hold"].map((f) => (
@@ -109,6 +144,12 @@ export default function WorkOrders() {
                       <Button size="sm" variant="ghost">View Request</Button>
                     </Link>
                   )}
+                  <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setEditTarget(wo)}>
+                    <Pencil className="w-3.5 h-3.5" />
+                  </Button>
+                  <Button size="icon" variant="ghost" className="h-8 w-8 hover:text-destructive" onClick={() => setDeleteTarget(wo)}>
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </Button>
                 </div>
               </div>
             </div>
