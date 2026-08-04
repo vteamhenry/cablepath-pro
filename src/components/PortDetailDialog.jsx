@@ -20,13 +20,21 @@ export default function PortDetailDialog({ port, panels, racks, ports, onClose }
   const qc = useQueryClient();
 
   const { data: connData, isLoading } = useQuery({
-    queryKey: ["port-detail-context"],
+    queryKey: ["port-detail-context", port?.id],
     queryFn: async () => {
-      const [connections, requests] = await Promise.all([
-        base44.entities.Connection.list(),
-        base44.entities.CablingRequest.list(),
+      // Fetch only the connections that touch this port (both directions),
+      // plus any cabling requests those connections reference. Fetching the
+      // whole Connection list would miss this port's link once the table grows.
+      const [cFrom, cTo] = await Promise.all([
+        base44.entities.Connection.filter({ from_port_id: port.id }),
+        base44.entities.Connection.filter({ to_port_id: port.id }),
       ]);
-      return { connections, requests };
+      const connections = [...cFrom, ...cTo];
+      const reqIds = [...new Set(connections.map((c) => c.request_id).filter(Boolean))];
+      const reqs = await Promise.all(
+        reqIds.map((id) => base44.entities.CablingRequest.get(id).catch(() => null))
+      );
+      return { connections, requests: reqs.filter(Boolean) };
     },
     enabled: !!port,
   });
