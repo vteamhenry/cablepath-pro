@@ -210,7 +210,7 @@ export default function RequestDetail() {
           <div className="flex flex-wrap gap-2">
             {r.status === "new" && (
               <>
-                <Button onClick={designPath} disabled={designing} variant="outline">
+                <Button onClick={() => designPath()} disabled={designing} variant="outline">
                   {designing ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Wand2 className="w-4 h-4 mr-1" />}
                   Auto-Design
                 </Button>
