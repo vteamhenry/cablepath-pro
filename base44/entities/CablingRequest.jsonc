@@ -33,6 +33,18 @@
       "default": "network",
       "description": "NETWORK (Ethernet: speed/trunk/VLAN/LACP) or SAN (storage: none of those)"
     },
+    "purpose": {
+      "type": "string",
+      "title": "Purpose",
+      "enum": [
+        "data",
+        "hb",
+        "backup",
+        "san"
+      ],
+      "default": "data",
+      "description": "Connection purpose: Data, Heartbeat (HB), Backup, or SAN. Selecting SAN switches the connection type to SAN automatically."
+    },
     "a_end_rack_id": {
       "type": "string",
       "title": "A-End Rack",

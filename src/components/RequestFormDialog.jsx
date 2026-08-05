@@ -23,6 +23,7 @@ const splitDesc = (d) => {
 const EMPTY = {
   environment: "PRD",
   category: "network",
+  purpose: "data",
   a_end_rack_id: "",
   b_end_rack_id: "",
   a_end_hostname: "",
@@ -48,6 +49,7 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
       ...EMPTY,
       environment: initial?.environment || "PRD",
       category: initial?.category || "network",
+      purpose: initial?.purpose || "data",
       a_end_rack_id: initial?.a_end_rack_id || "",
       b_end_rack_id: initial?.b_end_rack_id || "",
       a_end_hostname: splitDesc(initial?.a_end_description).host,
@@ -131,6 +133,7 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
     const shared = {
       environment: form.environment || "PRD",
       category: form.category || "network",
+      purpose: form.purpose || "data",
       cable_type: form.cable_type || "mm_fiber",
       port_speed: isSan ? "" : (form.port_speed || ""),
       trunk_access: isSan ? "na" : (form.trunk_access || "na"),
@@ -221,16 +224,33 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
               {ENVIRONMENTS.map((e) => <option key={e} value={e}>{e}</option>)}
             </select>
           </Field>
-          <Field label="Connection Type">
-            <select
-              value={form.category}
-              onChange={(e) => setForm({ ...form, category: e.target.value })}
-              className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono"
-            >
-              <option value="network">NETWORK</option>
-              <option value="san">SAN</option>
-            </select>
-          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Purpose">
+              <select
+                value={form.purpose}
+                onChange={(e) => {
+                  const p = e.target.value;
+                  setForm((f) => ({ ...f, purpose: p, ...(p === "san" ? { category: "san" } : {}) }));
+                }}
+                className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono"
+              >
+                <option value="data">Data</option>
+                <option value="hb">HB</option>
+                <option value="backup">Backup</option>
+                <option value="san">SAN</option>
+              </select>
+            </Field>
+            <Field label="Connection Type">
+              <select
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+                className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono"
+              >
+                <option value="network">NETWORK</option>
+                <option value="san">SAN</option>
+              </select>
+            </Field>
+          </div>
           {!lacpActive ? (
             <>
               <div className="grid grid-cols-2 gap-3">
