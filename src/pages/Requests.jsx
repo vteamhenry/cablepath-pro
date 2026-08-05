@@ -35,7 +35,7 @@ export default function Requests() {
   const exportRequests = async () => {
     setExporting(true);
     try {
-      const res = await base44.functions.invoke("exportConnectionRequests", {});
+      const res = await base44.functions.invoke("exportConnectionRequests", { request_ids: filtered.map((r) => r.id) });
       const data = res.data || res;
       if (data?.error) throw new Error(data.error);
       const binary = atob(data.file);

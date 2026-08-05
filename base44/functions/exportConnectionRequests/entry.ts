@@ -59,11 +59,16 @@ export default async function(req) {
     if (user.role !== "admin") return Response.json({ error: "Admin only" }, { status: 403 });
 
     const admin = base44.asServiceRole;
-    const [requests, racks, connections] = await Promise.all([
+    const body = await req.json().catch(() => ({}));
+    const idFilter = body.request_ids;
+    const [allRequests, racks, connections] = await Promise.all([
       listAll(admin.entities.CablingRequest),
       listAll(admin.entities.Rack),
       listAll(admin.entities.Connection, 5000),
     ]);
+    const requests = Array.isArray(idFilter) && idFilter.length
+      ? allRequests.filter((r) => idFilter.includes(r.id))
+      : allRequests;
 
     const rackById = {};
     racks.forEach((r) => { rackById[r.id] = r; });
