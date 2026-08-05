@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
 import { StatusBadge, PRIORITY_COLORS, EnvBadge, ENVIRONMENTS, cableTypeLabel } from "@/lib/cabling";
-import { Plus, Search, ArrowRight, Cable, Pencil, Trash2, Upload, Download } from "lucide-react";
+import { Plus, Search, ArrowRight, Cable, Pencil, Trash2, Upload, Download, Tag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/use-toast";
@@ -30,6 +30,7 @@ export default function Requests() {
   const [filter, setFilter] = useState("all");
   const [envFilter, setEnvFilter] = useState("all");
   const [exporting, setExporting] = useState(false);
+  const [exportingLabels, setExportingLabels] = useState(false);
   const qc = useQueryClient();
 
   const exportRequests = async () => {
@@ -55,6 +56,32 @@ export default function Requests() {
       toast({ title: "Export failed", description: err.message, variant: "destructive" });
     } finally {
       setExporting(false);
+    }
+  };
+
+  const exportLabels = async () => {
+    setExportingLabels(true);
+    try {
+      const res = await base44.functions.invoke("exportConnectionLabels", { request_ids: filtered.map((r) => r.id) });
+      const data = res.data || res;
+      if (data?.error) throw new Error(data.error);
+      const binary = atob(data.file);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = data.filename || "cable-labels.xlsx";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast({ title: "Labels exported", description: `${data.count ?? 0} end labels · ${data.interconnects ?? 0} interconnects` });
+    } catch (err) {
+      toast({ title: "Export failed", description: err.message, variant: "destructive" });
+    } finally {
+      setExportingLabels(false);
     }
   };
 
@@ -157,6 +184,9 @@ export default function Requests() {
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={exportRequests} disabled={exporting}>
               <Download className="w-4 h-4 mr-1" /> Export
+            </Button>
+            <Button size="sm" variant="outline" onClick={exportLabels} disabled={exportingLabels}>
+              <Tag className="w-4 h-4 mr-1" /> Labels
             </Button>
             <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
               <Upload className="w-4 h-4 mr-1" /> Import

@@ -1,0 +1,144 @@
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
+import * as XLSX from 'npm:xlsx@0.18.5';
+import { listAll } from "../../shared/importUtils.ts";
+
+// Exact column headers of the PANDUIT label print workbook (two sheets).
+const MIDDLE_HEADERS = [
+  "Uniq ID",
+  "Rack A / Rack B",
+  "Rack A / Rack B Starting RU Location",
+  "Type",
+  "UTP Cable Colour",
+  "A / B End Label",
+  "A/B End",
+  '*Each label required 2 copies, sort by "Type" -> "Rack A/Rack B" -> "Starting RU Location"',
+];
+
+const INTER_HEADERS = [
+  "Uniq ID",
+  "UTP Cable Colour",
+  "Port A Label",
+  "Port B Label",
+  "Cable#",
+  '*Each label required 1 copy, sort by "Port A Label"',
+];
+
+const TYPE_LABEL = { mm_fiber: "MM", sm_fiber: "SM", c6a_copper: "UTP" };
+
+const HOP_RE = /^[A-Z0-9]+U\d+P\d+-[A-Z0-9]+U\d+P\d+$/i;
+
+function cmp(a, b) {
+  a = String(a == null ? "" : a);
+  b = String(b == null ? "" : b);
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+// Starting RU location is stored as the trailing parenthesised token of the
+// endpoint description, e.g. "host iface (Front-U35)" -> "Front-U35".
+function ruFromDesc(desc) {
+  const m = String(desc || "").match(/\(([^)]+)\)\s*$/);
+  return m ? m[1].trim() : "";
+}
+
+// Middle lines of an A/B end label are the hop segments "fromPort-toPort".
+// The first and last lines are the device "host: iface" endpoints.
+function hopsFromLabel(label) {
+  return String(label || "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => HOP_RE.test(l));
+}
+
+function splitHop(h) {
+  const m = h.match(/^([A-Z0-9]+U\d+P\d+)-([A-Z0-9]+U\d+P\d+)$/i);
+  return m ? { from: m[1], to: m[2] } : null;
+}
+
+// Rack key of a port label = everything before the trailing U##P##, used to
+// tell when two ports live in the same rack (an intra-rack front-rear jumper).
+function rackKeyOf(portLabel) {
+  const m = String(portLabel || "").match(/^(.*)U\d+P\d+$/);
+  return m ? m[1] : String(portLabel || "");
+}
+
+export default async function(req) {
+  try {
+    const base44 = createClientFromRequest(req);
+    const user = await base44.auth.me();
+    if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+    if (user.role !== "admin") return Response.json({ error: "Admin only" }, { status: 403 });
+
+    const admin = base44.asServiceRole;
+    const body = await req.json().catch(() => ({}));
+    const idFilter = body.request_ids;
+    const [allRequests, racks] = await Promise.all([
+      listAll(admin.entities.CablingRequest),
+      listAll(admin.entities.Rack),
+    ]);
+    const requests = Array.isArray(idFilter) && idFilter.length
+      ? allRequests.filter((r) => idFilter.includes(r.id))
+      : allRequests;
+
+    const rackById = {};
+    racks.forEach((r) => { rackById[r.id] = r; });
+
+    const middle = [];
+    const inter = [];
+
+    for (const r of requests) {
+      const type = TYPE_LABEL[r.cable_type] || "";
+      const aRack = (rackById[r.a_end_rack_id] && rackById[r.a_end_rack_id].rack_code) || "";
+      const bRack = (rackById[r.b_end_rack_id] && rackById[r.b_end_rack_id].rack_code) || "";
+      const aRU = ruFromDesc(r.a_end_description);
+      const bRU = ruFromDesc(r.b_end_description);
+      const aLabel = r.a_end_label || "";
+      const bLabel = r.b_end_label || "";
+      const uniq = r.request_number || "";
+
+      // MiddlePanel: one row per end, 2 copies of each.
+      for (const end of ["A", "B"]) {
+        const label = end === "A" ? aLabel : bLabel;
+        if (!label) continue;
+        const rack = end === "A" ? aRack : bRack;
+        const ru = end === "A" ? aRU : bRU;
+        const row = [uniq, rack, ru, type, "", label, end, ""];
+        middle.push(row, row.slice());
+      }
+
+      // InterConnect: intra-rack front-rear jumpers between consecutive hops.
+      // For adjacent hops hN (A->B) and hN+1 (C->D), when B and C share a rack
+      // the jumper B->C is the panel front-to-rear patch cord in that rack.
+      const hops = hopsFromLabel(aLabel || bLabel);
+      for (let i = 0; i < hops.length - 1; i++) {
+        const cur = splitHop(hops[i]);
+        const nxt = splitHop(hops[i + 1]);
+        if (!cur || !nxt) continue;
+        if (rackKeyOf(cur.to) && rackKeyOf(cur.to) === rackKeyOf(nxt.from)) {
+          inter.push([uniq, "", cur.to, nxt.from, 2, ""]);
+        }
+      }
+    }
+
+    // MiddlePanel sorted by Type -> Rack -> Starting RU Location.
+    middle.sort((a, b) => cmp(a[3], b[3]) || cmp(a[1], b[1]) || cmp(a[2], b[2]));
+    // InterConnect sorted by Port A Label.
+    inter.sort((a, b) => cmp(a[2], b[2]));
+
+    const wb = XLSX.utils.book_new();
+    const wsM = XLSX.utils.aoa_to_sheet([MIDDLE_HEADERS, ...middle]);
+    const wsI = XLSX.utils.aoa_to_sheet([INTER_HEADERS, ...inter]);
+    XLSX.utils.book_append_sheet(wb, wsM, "MiddlePanel");
+    XLSX.utils.book_append_sheet(wb, wsI, "InterConnnect");
+
+    const b64 = XLSX.write(wb, { type: "base64", bookType: "xlsx" });
+    const stamp = new Date().toISOString().slice(0, 10);
+    return Response.json({
+      file: b64,
+      filename: `cable-labels-${stamp}.xlsx`,
+      count: middle.length,
+      interconnects: inter.length,
+    });
+  } catch (error) {
+    return Response.json({ error: error.message }, { status: 500 });
+  }
+}
