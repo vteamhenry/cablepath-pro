@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
@@ -49,19 +48,6 @@ export default function DeviceFormDialog({ open, onOpenChange, device, racks, on
   const [form, setForm] = useState(emptyForm());
   const [pending, setPending] = useState(null);
 
-  // Fetch existing devices + panels to cross-check rack/RU overlaps.
-  const { data: overlapData } = useQuery({
-    queryKey: ["device-overlap-check"],
-    enabled: open,
-    queryFn: async () => {
-      const [devices, panels] = await Promise.all([
-        base44.entities.Device.list(null, 2000),
-        base44.entities.Panel.list(null, 2000),
-      ]);
-      return { devices, panels };
-    },
-  });
-
   useEffect(() => {
     setForm(device ? { ...emptyForm(), ...device } : emptyForm());
   }, [device, open]);
@@ -98,13 +84,13 @@ export default function DeviceFormDialog({ open, onOpenChange, device, racks, on
     notes: form.notes.trim(),
   });
 
-  const computeOverlaps = (payload) => {
+  const computeOverlaps = (payload, data) => {
     const conflicts = [];
     if (!payload.rack_id) return conflicts;
     const ru = parseRu(payload.ru);
     if (ru.size === 0) return conflicts;
-    const devices = overlapData?.devices || [];
-    const panels = overlapData?.panels || [];
+    const devices = data?.devices || [];
+    const panels = data?.panels || [];
     for (const d of devices) {
       if (device && d.id === device.id) continue;
       if (d.rack_id !== payload.rack_id) continue;
@@ -122,7 +108,13 @@ export default function DeviceFormDialog({ open, onOpenChange, device, racks, on
   const submit = async (e) => {
     e.preventDefault();
     const payload = buildPayload();
-    const conflicts = computeOverlaps(payload);
+    // Fetch fresh device + panel data at submit time so the overlap check runs
+    // against the latest assignments (avoids stale-cache misses like "test/test2").
+    const [devices, panels] = await Promise.all([
+      base44.entities.Device.list(null, 2000),
+      base44.entities.Panel.list(null, 2000),
+    ]);
+    const conflicts = computeOverlaps(payload, { devices, panels });
     if (conflicts.length) {
       setPending({ conflicts, payload });
       return;

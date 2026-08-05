@@ -15,6 +15,12 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/use-toast";
 
+// Numeric sort key for a U-position string (first number found). -1 if none.
+const ruSortKey = (ru) => {
+  const m = String(ru || "").match(/\d+/);
+  return m ? parseInt(m[0], 10) : -1;
+};
+
 export default function Racks() {
   const [expanded, setExpanded] = useState(null);
   const [addRackOpen, setAddRackOpen] = useState(false);
@@ -250,8 +256,10 @@ export default function Racks() {
 
       <div className="space-y-3">
         {visibleRacks.length ? visibleRacks.map((rack) => {
-          const rackPanels = panels.filter((p) => p.rack_id === rack.id);
-          const rackDevices = (devices || []).filter((d) => d.rack_id === rack.id);
+          const rackPanels = panels.filter((p) => p.rack_id === rack.id)
+            .slice().sort((a, b) => ruSortKey(b.u_position) - ruSortKey(a.u_position));
+          const rackDevices = (devices || []).filter((d) => d.rack_id === rack.id)
+            .slice().sort((a, b) => ruSortKey(b.ru) - ruSortKey(a.ru));
           const rackPortIds = rackPanels.flatMap((p) => ports.filter((po) => po.panel_id === p.id).map((po) => po.id));
           const rackPorts = ports.filter((po) => rackPortIds.includes(po.id));
           const util = portUtilization(rackPorts);
