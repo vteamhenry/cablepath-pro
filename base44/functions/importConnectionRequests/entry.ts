@@ -17,6 +17,12 @@ function mapEnv(loc) {
   return "UAT";
 }
 
+const STATUS_VALUES = ["new", "designed", "approved", "in_progress", "completed", "cancelled"];
+function mapStatus(raw) {
+  const s = String(raw || "").toLowerCase().replace(/[\s-]+/g, "_").trim();
+  return STATUS_VALUES.includes(s) ? s : "";
+}
+
 // Turn one messy Excel row into a friendly field object.
 function extractFields(row) {
   const f = {};
@@ -50,6 +56,7 @@ function extractFields(row) {
     else if (nk === "a end label") f.aEndLabel = v;
     else if (nk === "b end label") f.bEndLabel = v;
     else if (nk === "utp colour" || nk === "utp color" || nk === "utp cable colour" || nk === "utp cable color") f.utpColour = v;
+    else if (nk === "status") f.status = v;
   }
   return f;
 }
@@ -250,7 +257,7 @@ export default async function(req) {
         cable_type: cableType,
         utp_colour: String(f.utpColour || ""),
         priority: "medium",
-        status: hasPath ? "designed" : "new",
+        status: mapStatus(f.status) || (hasPath ? "designed" : "new"),
         notes: noteParts.join(" · "),
         import_data: importData,
       };

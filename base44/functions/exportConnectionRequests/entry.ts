@@ -30,6 +30,7 @@ const HEADERS = [
   "A End Label",
   "B End Label",
   "UTP Colour",
+  "Status",
 ];
 
 const CABLE_LABEL = { mm_fiber: "MM Fiber", sm_fiber: "SM Fiber", c6a_copper: "UTP" };
@@ -122,6 +123,7 @@ export default async function(req) {
       out[HEADERS[22]] = r.a_end_label || (d && d.aEndLabel) || "";
       out[HEADERS[23]] = r.b_end_label || (d && d.bEndLabel) || "";
       out[HEADERS[24]] = r.utp_colour || (d && d.utpColour) || "";
+      out[HEADERS[25]] = r.status || "";
       return out;
     });
 
