@@ -264,6 +264,7 @@ export default function Requests() {
   if (isLoading) return <div className="h-8 w-48 bg-muted/40 rounded animate-pulse" />;
 
   const racks = data?.racks || [];
+  const designedSelected = filtered.filter((r) => selected.has(r.id) && r.status === "designed").length;
 
   return (
     <div className="space-y-6">
@@ -375,10 +376,12 @@ export default function Requests() {
                 {assigning ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Wand2 className="w-4 h-4 mr-1" />}
                 Auto-Assign ({selected.size})
               </Button>
-              <Button size="sm" variant="outline" onClick={bulkApprove} disabled={approving}>
-                {approving ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <CheckCircle2 className="w-4 h-4 mr-1" />}
-                Approve ({selected.size})
-              </Button>
+              {designedSelected > 0 && (
+                <Button size="sm" variant="outline" onClick={bulkApprove} disabled={approving}>
+                  {approving ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <CheckCircle2 className="w-4 h-4 mr-1" />}
+                  Approve ({designedSelected})
+                </Button>
+              )}
             </>
           )}
         </div>
