@@ -309,7 +309,19 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
                     <Checkbox checked={form.lacp_required} onCheckedChange={(v) => {
                       const on = !!v;
                       const n = Math.min(Math.max(Number(form.lacp_count) || 2, 2), 50);
-                      setForm({ ...form, lacp_required: on, members: on ? Array.from({ length: n }, (_, i) => (form.members || [])[i] || {}) : [] });
+                      const prev = form.members || [];
+                      const seed = {
+                        a_end_rack_id: form.a_end_rack_id || "",
+                        a_end_hostname: form.a_end_hostname || "",
+                        a_end_interface: form.a_end_interface || "",
+                        b_end_rack_id: form.b_end_rack_id || "",
+                        b_end_hostname: form.b_end_hostname || "",
+                        b_end_interface: form.b_end_interface || "",
+                      };
+                      const members = on
+                        ? Array.from({ length: n }, (_, i) => (i === 0 ? (prev[0] && prev[0].a_end_rack_id ? prev[0] : seed) : prev[i] || {}))
+                        : [];
+                      setForm({ ...form, lacp_required: on, members });
                     }} />
                     Require LACP
                   </label>
