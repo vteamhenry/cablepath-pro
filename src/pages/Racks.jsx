@@ -45,6 +45,24 @@ const REQ_STATUS_COLORS = {
 };
 const reqStatusColor = (s) => REQ_STATUS_COLORS[s] || "bg-muted/40 border-border text-muted-foreground";
 
+// Brief inter-rack connection summary for a panel's ports, e.g. "P01-48: to X13".
+const panelSummary = (panelPorts, portToRack) => {
+  const conns = panelPorts
+    .map((p) => ({ n: p.port_number, dest: portToRack[p.id] }))
+    .filter((c) => c.dest)
+    .sort((a, b) => a.n - b.n);
+  if (!conns.length) return "";
+  const runs = [];
+  let cur = { start: conns[0].n, end: conns[0].n, dest: conns[0].dest };
+  for (let i = 1; i < conns.length; i++) {
+    const c = conns[i];
+    if (c.dest === cur.dest && c.n === cur.end + 1) cur.end = c.n;
+    else { runs.push(cur); cur = { start: c.n, end: c.n, dest: c.dest }; }
+  }
+  runs.push(cur);
+  return runs.map((r) => `P${String(r.start).padStart(2, "0")}-${String(r.end).padStart(2, "0")}: to ${r.dest}`).join(" · ");
+};
+
 export default function Racks() {
   const [expanded, setExpanded] = useState(null);
   const [addRackOpen, setAddRackOpen] = useState(false);
@@ -81,14 +99,15 @@ export default function Racks() {
         }
         return out;
       };
-      const [racks, panels, ports, devices, requests] = await Promise.all([
+      const [racks, panels, ports, devices, requests, connections] = await Promise.all([
         fetchAllStable(base44.entities.Rack, 1000),
         fetchAllStable(base44.entities.Panel, 1000),
         fetchAllStable(base44.entities.Port, 2000),
         fetchAllStable(base44.entities.Device, 2000),
         fetchAllStable(base44.entities.CablingRequest, 2000),
+        fetchAllStable(base44.entities.Connection, 2000),
       ]);
-      return { racks, panels, ports, devices, requests };
+      return { racks, panels, ports, devices, requests, connections };
     },
   });
 
@@ -210,7 +229,24 @@ export default function Racks() {
 
   if (isLoading) return <div className="h-8 w-48 bg-muted/40 rounded animate-pulse" />;
 
-  const { racks, panels, ports, devices, requests } = data;
+  const { racks, panels, ports, devices, requests, connections } = data;
+
+  // Port → destination rack_code map (inter-rack connections) for panel summaries.
+  const portById = {}; ports.forEach((p) => { portById[p.id] = p; });
+  const panelById = {}; panels.forEach((p) => { panelById[p.id] = p; });
+  const rackById = {}; racks.forEach((r) => { rackById[r.id] = r; });
+  const portToRack = {};
+  (connections || []).forEach((c) => {
+    const fp = portById[c.from_port_id], tp = portById[c.to_port_id];
+    if (!fp || !tp) return;
+    const fPanel = panelById[fp.panel_id], tPanel = panelById[tp.panel_id];
+    const fRack = fPanel && rackById[fPanel.rack_id]?.rack_code;
+    const tRack = tPanel && rackById[tPanel.rack_id]?.rack_code;
+    if (fRack && tRack && fRack !== tRack) {
+      portToRack[c.from_port_id] = tRack;
+      portToRack[c.to_port_id] = fRack;
+    }
+  });
   const visibleRacks = (envFilter === "all" ? racks : racks.filter((r) => r.environment === envFilter))
     .slice().sort((a, b) => (a.rack_code || "").localeCompare(b.rack_code || ""));
 
@@ -331,6 +367,7 @@ export default function Racks() {
                       const panel = item.data;
                       const panelPorts = ports.filter((p) => p.panel_id === panel.id).sort((a, b) => a.port_number - b.port_number);
                       const putil = portUtilization(panelPorts);
+                      const summary = panelSummary(panelPorts, portToRack);
                       return (
                         <div key={panel.id} className="rounded-lg border border-border bg-card/50 overflow-hidden">
                           <div className="flex items-center gap-3 px-4 py-2.5 border-b border-border">
@@ -346,6 +383,11 @@ export default function Racks() {
                               <Trash2 className="w-3.5 h-3.5" />
                             </Button>
                           </div>
+                          {summary && (
+                            <div className="px-4 py-1.5 text-[11px] mono text-muted-foreground border-b border-border/50 bg-muted/10">
+                              {summary}
+                            </div>
+                          )}
                           <PortGrid ports={panelPorts} onPortClick={setSelectedPort} />
                         </div>
                       );
