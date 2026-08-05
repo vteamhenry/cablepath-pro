@@ -156,7 +156,36 @@ export default function Requests() {
       }
       const connsByReq = {};
       conns.forEach((c) => { if (c.request_id) (connsByReq[c.request_id] = connsByReq[c.request_id] || []).push(c); });
-      return { requests, racks, connsByReq };
+
+      // Patch-cord count per request = number of distinct racks (hubs) in its
+      // designed path: same rack = 1, 2 hubs = 2, 3 hubs = 3, etc. Each rack in
+      // the path needs one front-rear jumper patch cord.
+      const panels = await base44.entities.Panel.list();
+      const ports = [];
+      const pseen = new Set();
+      let pskip = 0;
+      while (true) {
+        const batch = await base44.entities.Port.list(null, 2000, pskip);
+        for (const p of batch) if (!pseen.has(p.id)) { pseen.add(p.id); ports.push(p); }
+        if (batch.length < 2000) break;
+        pskip += 2000;
+        if (pskip > 20000) break;
+      }
+      const panelRack = {};
+      panels.forEach((p) => { panelRack[p.id] = p.rack_id; });
+      const portRack = {};
+      ports.forEach((p) => { portRack[p.id] = panelRack[p.panel_id]; });
+      const patchByReq = {};
+      Object.entries(connsByReq).forEach(([rid, list]) => {
+        const racks = new Set();
+        for (const c of list) {
+          if (c.from_port_id && portRack[c.from_port_id]) racks.add(portRack[c.from_port_id]);
+          if (c.to_port_id && portRack[c.to_port_id]) racks.add(portRack[c.to_port_id]);
+        }
+        patchByReq[rid] = racks.size;
+      });
+
+      return { requests, racks, patchByReq };
     },
   });
 
@@ -164,8 +193,8 @@ export default function Requests() {
     const m = {}; (data?.racks || []).forEach((r) => (m[r.id] = r)); return m;
   }, [data?.racks]);
 
-  const connsByReq = data?.connsByReq || {};
-  const patchCount = (r) => (connsByReq[r.id] || []).length;
+  const patchByReq = data?.patchByReq || {};
+  const patchCount = (r) => patchByReq[r.id] || 0;
 
   const filtered = useMemo(() => {
     let list = data?.requests || [];
@@ -284,7 +313,7 @@ export default function Requests() {
         open={countOpen}
         onOpenChange={setCountOpen}
         requests={(data?.requests || []).filter((r) => selected.has(r.id))}
-        connsByReq={connsByReq}
+        patchByReq={patchByReq}
       />
 
       {/* Filters */}

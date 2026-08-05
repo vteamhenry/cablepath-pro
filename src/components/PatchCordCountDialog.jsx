@@ -6,20 +6,21 @@ import { CABLE_TYPES } from "@/lib/cabling";
 import { Cable } from "lucide-react";
 
 // Summarises the total patch cords across a set of selected connection requests,
-// broken down by cable type. Each assigned connection (hop) counts as one patch
-// cord, and every hop in a request shares that request's cable type.
-export default function PatchCordCountDialog({ open, onOpenChange, requests, connsByReq }) {
+// broken down by cable type. The patch-cord count per request equals the number
+// of distinct racks (hubs) in its designed path — same rack = 1, 2 hubs = 2,
+// 3 hubs = 3, etc. Every hop in a request shares that request's cable type.
+export default function PatchCordCountDialog({ open, onOpenChange, requests, patchByReq }) {
   const { byType, total } = useMemo(() => {
     const byType = {};
     let total = 0;
     for (const r of requests || []) {
-      const n = (connsByReq && connsByReq[r.id] || []).length;
+      const n = (patchByReq && patchByReq[r.id]) || 0;
       if (!n) continue;
       byType[r.cable_type] = (byType[r.cable_type] || 0) + n;
       total += n;
     }
     return { byType, total };
-  }, [requests, connsByReq]);
+  }, [requests, patchByReq]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
