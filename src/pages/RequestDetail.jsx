@@ -2,7 +2,7 @@ import React, { useState, useMemo } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
-import { StatusBadge, PRIORITY_COLORS, designCablingPath, buildPatchLabels, nextOrderNumber, EnvBadge, cableTypeLabel } from "@/lib/cabling";
+import { StatusBadge, designCablingPath, buildPatchLabels, nextOrderNumber, EnvBadge, cableTypeLabel } from "@/lib/cabling";
 import { ArrowLeft, ArrowRight, Wand2, CheckCircle2, User, Calendar, Trash2, Loader2, Route } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -363,8 +363,7 @@ export default function RequestDetail() {
 
       {/* Meta */}
       <div className="tech-card rounded-xl p-6">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-          <Meta label="Priority"><span className={`px-1.5 py-0.5 rounded text-[10px] mono uppercase ${PRIORITY_COLORS[r.priority]}`}>{r.priority}</span></Meta>
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
           <Meta label="Cable Type"><span className="mono uppercase">{cableTypeLabel(r.cable_type)}</span></Meta>
           <Meta label="Created"><span className="mono">{new Date(r.created_date).toLocaleDateString()}</span></Meta>
           <Meta label="Status"><StatusBadge status={r.status} /></Meta>

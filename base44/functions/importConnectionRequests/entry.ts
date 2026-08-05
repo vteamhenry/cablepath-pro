@@ -180,6 +180,11 @@ export default async function(req) {
     const existingByNumber = {};
     existingReqs.forEach((r) => { if (r.request_number) existingByNumber[r.request_number] = r; });
 
+    // Auto-generated request numbers follow CR<yy>#<4-digit>, e.g. CR26#0001.
+    const yy = String(new Date().getFullYear()).slice(-2);
+    const yearPrefix = `CR${yy}#`;
+    let autoSeq = existingReqs.filter((r) => String(r.request_number || "").startsWith(yearPrefix)).length;
+
     const toCreate = [];
     const pathByCreate = [];   // hop labels aligned with toCreate
     const metaByCreate = [];   // endpoint / excel-label meta aligned with toCreate
@@ -200,7 +205,7 @@ export default async function(req) {
       const bId = rackIdByCode[bCode];
       if (!aId || !bId) { skippedNoRack++; continue; }
 
-      const requestNumber = f.uniqId ? String(f.uniqId).trim() : `IMP-${Date.now()}-${toCreate.length}`;
+      const requestNumber = f.uniqId ? String(f.uniqId).trim() : `${yearPrefix}${String(++autoSeq).padStart(4, "0")}`;
       if (seenInBatch.has(requestNumber)) { duplicatesSkipped++; continue; }
       seenInBatch.add(requestNumber);
 
@@ -256,7 +261,6 @@ export default async function(req) {
         b_end_description: bDesc,
         cable_type: cableType,
         utp_colour: String(f.utpColour || ""),
-        priority: "medium",
         status: mapStatus(f.status) || (hasPath ? "designed" : "new"),
         notes: noteParts.join(" · "),
         import_data: importData,

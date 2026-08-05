@@ -5,7 +5,7 @@
     "request_number": {
       "type": "string",
       "title": "Request Number",
-      "description": "Auto-generated e.g. CR-2026-001"
+      "description": "Auto-generated e.g. CR26#0001 (CR + 2-digit year + # + 4-digit sequence)"
     },
     "request_date": {
       "type": "string",
@@ -60,17 +60,6 @@
       "type": "string",
       "title": "UTP Colour",
       "description": "UTP cable colour (for copper runs), captured from the import spreadsheet"
-    },
-    "priority": {
-      "type": "string",
-      "title": "Priority",
-      "enum": [
-        "low",
-        "medium",
-        "high",
-        "critical"
-      ],
-      "default": "medium"
     },
     "status": {
       "type": "string",

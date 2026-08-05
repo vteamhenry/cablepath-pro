@@ -471,9 +471,10 @@ export function portUtilization(ports) {
 
 /** Generate the next sequential request number */
 export function nextRequestNumber(existing) {
-  const year = new Date().getFullYear();
-  const count = (existing || []).filter((r) => r.request_number?.includes(`${year}`)).length;
-  return `CR-${year}-${String(count + 1).padStart(3, "0")}`;
+  const yy = String(new Date().getFullYear()).slice(-2);
+  const prefix = `CR${yy}#`;
+  const count = (existing || []).filter((r) => String(r.request_number || "").startsWith(prefix)).length;
+  return `${prefix}${String(count + 1).padStart(4, "0")}`;
 }
 
 export function nextOrderNumber(existing) {

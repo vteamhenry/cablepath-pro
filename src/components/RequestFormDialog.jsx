@@ -26,7 +26,6 @@ const EMPTY = {
   b_end_hostname: "",
   b_end_interface: "",
   cable_type: "mm_fiber",
-  priority: "medium",
   notes: "",
 };
 
@@ -45,7 +44,6 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
       b_end_hostname: splitDesc(initial?.b_end_description).host,
       b_end_interface: splitDesc(initial?.b_end_description).port,
       cable_type: initial?.cable_type || "mm_fiber",
-      priority: initial?.priority || "medium",
       notes: initial?.notes || "",
     });
   }, [initial, open]);
@@ -98,7 +96,6 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
         b_end_rack_id: form.b_end_rack_id,
         b_end_description: [form.b_end_hostname, form.b_end_interface].filter(Boolean).join(" ").trim(),
         cable_type: form.cable_type || "mm_fiber",
-        priority: form.priority || "medium",
         notes: form.notes || "",
       };
       if (isEdit) {
@@ -176,29 +173,15 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
             onChange={(v) => setForm({ ...form, b_end_hostname: v })}
             placeholder="Search device hostname…"
           />
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Cable Type">
-              <select
-                value={form.cable_type}
-                onChange={(e) => setForm({ ...form, cable_type: e.target.value })}
-                className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono"
-              >
-                {CABLE_TYPES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-              </select>
-            </Field>
-            <Field label="Priority">
-              <select
-                value={form.priority}
-                onChange={(e) => setForm({ ...form, priority: e.target.value })}
-                className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono"
-              >
-                <option value="low">low</option>
-                <option value="medium">medium</option>
-                <option value="high">high</option>
-                <option value="critical">critical</option>
-              </select>
-            </Field>
-          </div>
+          <Field label="Cable Type">
+            <select
+              value={form.cable_type}
+              onChange={(e) => setForm({ ...form, cable_type: e.target.value })}
+              className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono"
+            >
+              {CABLE_TYPES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+            </select>
+          </Field>
           <Field label="Notes"><Input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Special requirements…" /></Field>
           <DialogFooter>
             <Button type="submit">{isEdit ? "Save Changes" : "Create Request"}</Button>

@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
-import { StatusBadge, PRIORITY_COLORS, EnvBadge, ENVIRONMENTS, cableTypeLabel } from "@/lib/cabling";
+import { StatusBadge, EnvBadge, ENVIRONMENTS, cableTypeLabel } from "@/lib/cabling";
 import { Plus, Search, ArrowRight, Cable, Pencil, Trash2, Upload, Download, Tag, Wand2, Loader2, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -382,13 +382,10 @@ export default function Requests() {
                     <ArrowRight className="w-3 h-3 text-muted-foreground" />
                     <span className="font-medium mono">{rackMap[r.b_end_rack_id]?.rack_code || "—"}</span>
                     {r.environment && <EnvBadge environment={r.environment} />}
-                    <span className={`px-1.5 py-0.5 rounded text-[10px] mono uppercase ${PRIORITY_COLORS[r.priority]}`}>{r.priority}</span>
                     <span className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] mono uppercase border border-border bg-muted/30 text-foreground/80"><Cable className="w-3 h-3" />{patchCount(r)} PC</span>
                   </div>
                   <div className="flex items-center gap-2 mt-1 text-[11px] mono text-muted-foreground">
                     <span className="uppercase">{cableTypeLabel(r.cable_type)}</span>
-                    <span className="text-border">·</span>
-                    <span className="uppercase">{r.priority}</span>
                     {r.request_date && (<><span className="text-border">·</span><span>{r.request_date}</span></>)}
                   </div>
                   <div className="flex items-center gap-2 mt-0.5 text-[11px] mono text-foreground/75 min-w-0">

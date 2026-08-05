@@ -153,7 +153,7 @@ export default function Dashboard() {
                 <div className="mono text-xs text-muted-foreground w-24 sm:w-28 truncate shrink-0">{r.request_number}</div>
                 <div className="flex-1 min-w-0">
                   <div className="text-sm truncate">{r.request_number}</div>
-                  <div className="text-[11px] mono text-muted-foreground uppercase">{cableTypeLabel(r.cable_type)} · {r.priority}</div>
+                  <div className="text-[11px] mono text-muted-foreground uppercase">{cableTypeLabel(r.cable_type)}</div>
                 </div>
                 <StatusBadge status={r.status} />
               </Link>
