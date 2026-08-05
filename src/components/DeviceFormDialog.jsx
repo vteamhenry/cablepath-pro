@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { base44 } from "@/api/base44Client";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
@@ -6,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ENVIRONMENTS } from "@/lib/cabling";
+import ConfirmDialog from "@/components/ConfirmDialog";
 
 const DEVICE_TYPES = [
   { value: "switch", label: "Switch" },
@@ -13,6 +16,24 @@ const DEVICE_TYPES = [
   { value: "server", label: "Server" },
   { value: "storage", label: "Storage" },
 ];
+
+// Parse an RU/U-position string ("40-42", "40,41", "40-42,45") into a Set of unit numbers.
+const parseRu = (ru) => {
+  const set = new Set();
+  if (!ru) return set;
+  String(ru).split(",").forEach((part) => {
+    part = part.trim();
+    const m = part.match(/^(\d+)\s*-\s*(\d+)$/);
+    if (m) {
+      const a = +m[1], b = +m[2];
+      const lo = Math.min(a, b), hi = Math.max(a, b);
+      for (let i = lo; i <= hi; i++) set.add(i);
+    } else if (/^\d+$/.test(part)) {
+      set.add(+part);
+    }
+  });
+  return set;
+};
 
 function Field({ label, children }) {
   return (
@@ -26,6 +47,19 @@ function Field({ label, children }) {
 export default function DeviceFormDialog({ open, onOpenChange, device, racks, onSaved }) {
   const isEdit = !!device;
   const [form, setForm] = useState(emptyForm());
+  const [pending, setPending] = useState(null);
+
+  // Fetch existing devices + panels to cross-check rack/RU overlaps.
+  const { data: overlapData } = useQuery({
+    queryKey: ["device-overlap-check"],
+    queryFn: async () => {
+      const [devices, panels] = await Promise.all([
+        base44.entities.Device.list(null, 2000),
+        base44.entities.Panel.list(null, 2000),
+      ]);
+      return { devices, panels };
+    },
+  });
 
   useEffect(() => {
     setForm(device ? { ...emptyForm(), ...device } : emptyForm());
@@ -41,21 +75,50 @@ export default function DeviceFormDialog({ open, onOpenChange, device, racks, on
     setForm((f) => ({ ...f, rack_id: rackId, environment: rack?.environment || f.environment }));
   };
 
+  const buildPayload = () => ({
+    hostname: form.hostname.trim(),
+    device_type: form.device_type,
+    environment: form.environment,
+    rack_id: form.rack_id || null,
+    ru: form.ru.trim(),
+    brand: form.brand.trim(),
+    model: form.model.trim(),
+    serial_number: form.serial_number.trim(),
+    cable_side: form.cable_side,
+    port_prefix: form.port_prefix.trim(),
+    notes: form.notes.trim(),
+  });
+
+  const computeOverlaps = (payload) => {
+    const conflicts = [];
+    if (!payload.rack_id) return conflicts;
+    const ru = parseRu(payload.ru);
+    if (ru.size === 0) return conflicts;
+    const devices = overlapData?.devices || [];
+    const panels = overlapData?.panels || [];
+    for (const d of devices) {
+      if (device && d.id === device.id) continue;
+      if (d.rack_id !== payload.rack_id) continue;
+      const dRu = parseRu(d.ru);
+      for (const u of dRu) if (ru.has(u)) { conflicts.push({ kind: "device", name: d.hostname || "(unnamed)", ru: d.ru }); break; }
+    }
+    for (const p of panels) {
+      if (p.rack_id !== payload.rack_id) continue;
+      const pRu = parseRu(p.u_position);
+      for (const u of pRu) if (ru.has(u)) { conflicts.push({ kind: "panel", name: p.panel_code || p.name, ru: p.u_position }); break; }
+    }
+    return conflicts;
+  };
+
   const submit = async (e) => {
     e.preventDefault();
-    await onSaved({
-      hostname: form.hostname.trim(),
-      device_type: form.device_type,
-      environment: form.environment,
-      rack_id: form.rack_id || null,
-      ru: form.ru.trim(),
-      brand: form.brand.trim(),
-      model: form.model.trim(),
-      serial_number: form.serial_number.trim(),
-      cable_side: form.cable_side,
-      port_prefix: form.port_prefix.trim(),
-      notes: form.notes.trim(),
-    });
+    const payload = buildPayload();
+    const conflicts = computeOverlaps(payload);
+    if (conflicts.length) {
+      setPending({ conflicts, payload });
+      return;
+    }
+    await onSaved(payload);
   };
 
   return (
@@ -120,6 +183,14 @@ export default function DeviceFormDialog({ open, onOpenChange, device, racks, on
           </DialogFooter>
         </form>
       </DialogContent>
+      <ConfirmDialog
+        open={!!pending}
+        onOpenChange={(o) => !o && setPending(null)}
+        title="Rack position overlap"
+        description={pending ? `RU ${form.ru} in this rack is already used by: ${pending.conflicts.map((c) => `${c.kind} ${c.name} (${c.ru || "?"})`).join(", ")}. Assign anyway?` : ""}
+        confirmLabel="Assign anyway"
+        onConfirm={async () => { const p = pending; setPending(null); await onSaved(p.payload); }}
+      />
     </Dialog>
   );
 }
