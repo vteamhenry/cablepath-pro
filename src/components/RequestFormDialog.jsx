@@ -9,6 +9,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/use-toast";
+import HostnamePicker from "@/components/HostnamePicker";
 
 const splitDesc = (d) => {
   const toks = String(d || "").trim().split(/\s+/);
@@ -66,6 +67,15 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
   });
 
   const devices = devicesData || [];
+
+  const sortedRacks = useMemo(() => {
+    return [...(racks || [])].sort((a, b) => {
+      const ea = a.environment || "";
+      const eb = b.environment || "";
+      if (ea !== eb) return ea < eb ? -1 : 1;
+      return (a.rack_code || "") < (b.rack_code || "") ? -1 : 1;
+    });
+  }, [racks]);
 
   // Filter the device list automatically by environment AND rack: when a rack
   // is selected, narrow to that rack (which already implies its environment);
@@ -138,7 +148,7 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
                 required
               >
                 <option value="">Select rack…</option>
-                {racks.map((r) => <option key={r.id} value={r.id}>{r.rack_code}</option>)}
+                {sortedRacks.map((r) => <option key={r.id} value={r.id}>[{r.environment}] {r.rack_code}</option>)}
               </select>
             </Field>
             <Field label="B-End Rack *">
@@ -149,13 +159,12 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
                 required
               >
                 <option value="">Select rack…</option>
-                {racks.map((r) => <option key={r.id} value={r.id}>{r.rack_code}</option>)}
+                {sortedRacks.map((r) => <option key={r.id} value={r.id}>[{r.environment}] {r.rack_code}</option>)}
               </select>
             </Field>
           </div>
-          <DeviceField
+          <HostnamePicker
             label="A-End Hostname"
-            listId="a-end-devices"
             devices={aDevices}
             value={form.a_end_hostname}
             onChange={(v) => setForm({ ...form, a_end_hostname: v })}
@@ -165,9 +174,8 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
             <Field label="A-End Interface"><Input value={form.a_end_interface} onChange={(e) => setForm({ ...form, a_end_interface: e.target.value })} className="mono" placeholder="10MGT#1" /></Field>
             <Field label="B-End Interface"><Input value={form.b_end_interface} onChange={(e) => setForm({ ...form, b_end_interface: e.target.value })} className="mono" placeholder="XGE1/0/17" /></Field>
           </div>
-          <DeviceField
+          <HostnamePicker
             label="B-End Hostname"
-            listId="b-end-devices"
             devices={bDevices}
             value={form.b_end_hostname}
             onChange={(v) => setForm({ ...form, b_end_hostname: v })}
@@ -189,30 +197,6 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
         </form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-// Hostname picker that searches the device list (filtered upstream by env + rack).
-// Uses a native datalist for autocomplete; the Interface stays a separate input.
-function DeviceField({ label, listId, devices, value, onChange, placeholder }) {
-  return (
-    <div className="space-y-1.5">
-      <Label className="text-[11px] mono text-muted-foreground uppercase tracking-wider">{label}</Label>
-      <Input
-        list={listId}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="mono"
-        placeholder={placeholder}
-        autoComplete="off"
-      />
-      <datalist id={listId}>
-        {devices.map((d) => (
-          <option key={d.id} value={d.hostname} label={[d.brand, d.model, d.ru && `U${d.ru}`].filter(Boolean).join(" ")}>
-          </option>
-        ))}
-      </datalist>
-    </div>
   );
 }
 
