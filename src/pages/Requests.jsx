@@ -61,10 +61,17 @@ export default function Requests() {
   const { data, isLoading } = useQuery({
     queryKey: ["requests-page"],
     queryFn: async () => {
-      const [requests, racks] = await Promise.all([
-        base44.entities.CablingRequest.list("-created_date", 200),
-        base44.entities.Rack.list(),
-      ]);
+      const racks = await base44.entities.Rack.list();
+      const requests = [];
+      const seen = new Set();
+      let skip = 0;
+      while (true) {
+        const batch = await base44.entities.CablingRequest.list("-created_date", 200, skip);
+        for (const r of batch) if (!seen.has(r.id)) { seen.add(r.id); requests.push(r); }
+        if (batch.length < 200) break;
+        skip += 200;
+        if (skip > 6000) break;
+      }
       return { requests, racks };
     },
   });
