@@ -31,7 +31,7 @@
         "san"
       ],
       "default": "network",
-      "description": "NETWORK (Ethernet: speed/trunk/VLAN/LACP) or SAN (storage: none of those)"
+      "description": "NETWORK (Ethernet: speed/trunk/VLAN/LACP) or SAN (storage: none of those). Derived from Purpose: SAN \u2192 san, otherwise network."
     },
     "purpose": {
       "type": "string",
@@ -40,10 +40,11 @@
         "data",
         "hb",
         "backup",
+        "management",
         "san"
       ],
       "default": "data",
-      "description": "Connection purpose: Data, Heartbeat (HB), Backup, or SAN. Selecting SAN switches the connection type to SAN automatically."
+      "description": "Combined purpose + connection type. NETWORK options (data/hb/backup/management) use the NETWORK category; SAN uses the SAN category and hides network-specific fields."
     },
     "a_end_rack_id": {
       "type": "string",

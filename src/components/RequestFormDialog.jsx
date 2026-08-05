@@ -224,33 +224,22 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
               {ENVIRONMENTS.map((e) => <option key={e} value={e}>{e}</option>)}
             </select>
           </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Purpose">
-              <select
-                value={form.purpose}
-                onChange={(e) => {
-                  const p = e.target.value;
-                  setForm((f) => ({ ...f, purpose: p, ...(p === "san" ? { category: "san" } : {}) }));
-                }}
-                className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono"
-              >
-                <option value="data">Data</option>
-                <option value="hb">HB</option>
-                <option value="backup">Backup</option>
-                <option value="san">SAN</option>
-              </select>
-            </Field>
-            <Field label="Connection Type">
-              <select
-                value={form.category}
-                onChange={(e) => setForm({ ...form, category: e.target.value })}
-                className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono"
-              >
-                <option value="network">NETWORK</option>
-                <option value="san">SAN</option>
-              </select>
-            </Field>
-          </div>
+          <Field label="Purpose">
+            <select
+              value={form.purpose}
+              onChange={(e) => {
+                const p = e.target.value;
+                setForm((f) => ({ ...f, purpose: p, category: p === "san" ? "san" : "network" }));
+              }}
+              className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono"
+            >
+              <option value="data">NETWORK · Data</option>
+              <option value="hb">NETWORK · HB</option>
+              <option value="backup">NETWORK · Backup</option>
+              <option value="management">NETWORK · Management</option>
+              <option value="san">SAN</option>
+            </select>
+          </Field>
           {!lacpActive ? (
             <>
               <div className="grid grid-cols-2 gap-3">
