@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
 import { StatusBadge, PRIORITY_COLORS, EnvBadge, ENVIRONMENTS, cableTypeLabel } from "@/lib/cabling";
-import { Plus, Search, ArrowRight, Cable, Pencil, Trash2, Upload, Download, Tag, Wand2, Loader2 } from "lucide-react";
+import { Plus, Search, ArrowRight, Cable, Pencil, Trash2, Upload, Download, Tag, Wand2, Loader2, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -34,6 +34,7 @@ export default function Requests() {
   const [exportingLabels, setExportingLabels] = useState(false);
   const [selected, setSelected] = useState(new Set());
   const [assigning, setAssigning] = useState(false);
+  const [approving, setApproving] = useState(false);
   const qc = useQueryClient();
 
   const exportRequests = async () => {
@@ -103,6 +104,27 @@ export default function Requests() {
       toast({ title: "Auto-assign failed", description: err.message, variant: "destructive" });
     } finally {
       setAssigning(false);
+    }
+  };
+
+  const bulkApprove = async () => {
+    const ids = [...selected];
+    if (!ids.length) return;
+    const approvable = filtered.filter((r) => selected.has(r.id) && r.status === "designed");
+    if (!approvable.length) {
+      toast({ title: "Nothing to approve", description: "Select requests in 'designed' status.", variant: "destructive" });
+      return;
+    }
+    setApproving(true);
+    try {
+      await Promise.all(approvable.map((r) => base44.entities.CablingRequest.update(r.id, { status: "approved" })));
+      toast({ title: "Bulk approve complete", description: `${approvable.length} approved` });
+      setSelected(new Set());
+      refresh();
+    } catch (err) {
+      toast({ title: "Approve failed", description: err.message, variant: "destructive" });
+    } finally {
+      setApproving(false);
     }
   };
 
@@ -293,10 +315,16 @@ export default function Requests() {
             Select all
           </label>
           {selected.size > 0 && (
-            <Button size="sm" className="bg-accent text-accent-foreground hover:bg-accent/90" onClick={bulkAutoAssign} disabled={assigning}>
-              {assigning ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Wand2 className="w-4 h-4 mr-1" />}
-              Auto-Assign ({selected.size})
-            </Button>
+            <>
+              <Button size="sm" className="bg-accent text-accent-foreground hover:bg-accent/90" onClick={bulkAutoAssign} disabled={assigning}>
+                {assigning ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Wand2 className="w-4 h-4 mr-1" />}
+                Auto-Assign ({selected.size})
+              </Button>
+              <Button size="sm" variant="outline" onClick={bulkApprove} disabled={approving}>
+                {approving ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <CheckCircle2 className="w-4 h-4 mr-1" />}
+                Approve ({selected.size})
+              </Button>
+            </>
           )}
         </div>
       </div>
