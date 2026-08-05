@@ -68,7 +68,7 @@ export default function MultiHopDialog({
             <Route className="w-4 h-4 text-accent" /> Multi-Hop Path Design
           </DialogTitle>
           <DialogDescription className="text-muted-foreground">
-            Route the cable through intermediate patch panels. Each panel uses two available ports (in + out) with a jumper between them.
+            Route through the installed panel-to-panel mapping via the selected intermediate panels. Existing backbone cables are assigned to this request — no new cabling is created.
           </DialogDescription>
         </DialogHeader>
 
@@ -86,7 +86,7 @@ export default function MultiHopDialog({
             <span className="px-2 py-1 rounded bg-accent/10 border border-accent/20 text-accent">{bRack?.rack_code || "B"}</span>
           </div>
           <div className="text-[11px] mono text-muted-foreground mt-2">
-            {selectedPanels.length + 1} hop{selectedPanels.length !== 0 ? "s" : ""} · {selectedPanels.length * 2 + (selectedPanels.length > 0 ? 2 : 0) - selectedPanels.length} ports reserved · {selectedPanels.length * 2 + 1} connections
+            Via installed mapping · {selectedPanels.length} intermediate hop{selectedPanels.length !== 1 ? "s" : ""} · {selectedPanels.length + 1} segments
           </div>
         </div>
 
@@ -126,7 +126,7 @@ export default function MultiHopDialog({
             </label>
           )) : (
             <div className="text-center py-6 text-muted-foreground text-sm">
-              No eligible intermediate panels (need matching type, different rack, ≥2 free ports).
+              No eligible intermediate panels (need matching type and a rack different from both ends).
             </div>
           )}
         </div>

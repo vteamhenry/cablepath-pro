@@ -52,40 +52,111 @@ export async function designCablingPath({ request, panels, ports, connections = 
     };
   }
 
-  // Multi-hop manual design (intermediate panels chosen by the user)
+  // Multi-hop design: route through the installed (imported) inter-rack mapping for
+  // each rack-to-rack hop (ASSIGNING existing backbone cables), and create only the
+  // intra-rack jumper at each intermediate rack (a request patch cord). No new
+  // inter-rack mapping is invented.
   if (intermediatePanels.length > 0) {
-    const intermediateData = [];
-    for (const ip of intermediatePanels) {
-      const ipPorts = ports
-        .filter((p) => p.panel_id === ip.id && p.status === "available")
-        .sort((a, b) => a.port_number - b.port_number);
-      if (ipPorts.length < 2) {
-        return { error: `Intermediate panel ${ip.panel_code} needs at least 2 available ports (has ${ipPorts.length})` };
-      }
-      intermediateData.push({ panel: ip, inPort: ipPorts[0], outPort: ipPorts[1] });
+    const installed = (connections || []).filter((c) => !c.request_id);
+
+    // Index installed links by rack pair, keeping the port on each rack side.
+    const linksByKey = {};
+    for (const c of installed) {
+      const fp = portById[c.from_port_id], tp = portById[c.to_port_id];
+      if (!fp || !tp) continue;
+      if (fp.status === "faulty" || tp.status === "faulty") continue;
+      const fP = panelById[fp.panel_id], tP = panelById[tp.panel_id];
+      if (!fP || !tP) continue;
+      if (fP.type !== request.cable_type || tP.type !== request.cable_type) continue;
+      const key = fP.rack_id < tP.rack_id ? `${fP.rack_id}|${tP.rack_id}` : `${tP.rack_id}|${fP.rack_id}`;
+      (linksByKey[key] = linksByKey[key] || []).push({ conn: c, ports: { [fP.rack_id]: fp, [tP.rack_id]: tp } });
     }
-    const aResult = findAvailablePorts(aPanels, 1);
-    const bResult = findAvailablePorts(bPanels, 1);
-    if (!aResult) return { error: "No available ports at A-end panels" };
-    if (!bResult) return { error: "No available ports at B-end panels" };
-    const chain = [{ port: aResult.ports[0], panel: aResult.panel }];
-    for (const id of intermediateData) {
-      chain.push({ port: id.inPort, panel: id.panel });
-      chain.push({ port: id.outPort, panel: id.panel });
-    }
-    chain.push({ port: bResult.ports[0], panel: bResult.panel });
-    const outConnections = [];
-    const portsToReserve = [];
-    const seen = new Set();
+
+    // Ordered, de-duplicated intermediate racks (selected panels → their racks),
+    // excluding the A and B racks.
+    const chain = [request.a_end_rack_id];
+    intermediatePanels.forEach((p) => {
+      if (p.rack_id && p.rack_id !== request.a_end_rack_id && p.rack_id !== request.b_end_rack_id && chain[chain.length - 1] !== p.rack_id) chain.push(p.rack_id);
+    });
+    chain.push(request.b_end_rack_id);
+
+    const usedLinkIds = new Set();
+    const linksFor = (rX, rY) => {
+      const key = rX < rY ? `${rX}|${rY}` : `${rY}|${rX}`;
+      return (linksByKey[key] || []).filter((l) => !usedLinkIds.has(l.conn.id));
+    };
+    // Does a given panel have an unused installed link from rack rX to rack rY?
+    const panelHasLinkTo = (panelId, rX, rY) =>
+      linksFor(rX, rY).some((l) => panelById[l.ports[rX].panel_id].id === panelId);
+
+    // Pick an installed link for each consecutive rack pair. For intermediate hops,
+    // prefer a link whose departure port sits on the same panel as the previous
+    // hop's arrival port (clean front-panel jumper).
+    const segmentLinks = [];
     for (let i = 0; i < chain.length - 1; i++) {
-      const from = chain[i], to = chain[i + 1];
-      const isJumper = from.panel.id === to.panel.id;
-      const label = makeLabel(request.request_number, from.panel.panel_code, from.port.port_number, to.panel.panel_code, to.port.port_number);
-      outConnections.push({ from_port: from.port, to_port: to.port, connection_type: isJumper ? "direct" : "panel_to_panel", sequence: i + 1, label });
-      if (!seen.has(from.port.id)) { seen.add(from.port.id); portsToReserve.push({ id: from.port.id, label, connected_port_id: to.port.id }); }
-      if (!seen.has(to.port.id)) { seen.add(to.port.id); portsToReserve.push({ id: to.port.id, label, connected_port_id: from.port.id }); }
+      const rX = chain[i], rY = chain[i + 1];
+      const cands = linksFor(rX, rY);
+      if (!cands.length) {
+        return { error: `No installed ${ctLabel} link for hop ${i + 1} (${rX === request.a_end_rack_id ? "A-end" : "intermediate"} → next). Import the panel-to-panel mapping or pick different intermediates.` };
+      }
+      // Prefer links that keep every intermediate jumper on a single panel:
+      //   - left: departure port (on rX) shares a panel with the previous arrival (same-panel jumper on the left)
+      //   - onward: arrival port (on rY) sits on a panel that also has a link to the next rack (enables a same-panel jumper on the right)
+      const rNext = i < chain.length - 2 ? chain[i + 2] : null;
+      const prevArrivalPanel = i > 0 ? panelById[segmentLinks[i - 1].portOnY.panel_id] : null;
+      cands.sort((a, b) => {
+        const aX = a.ports[rX], bX = b.ports[rX], aY = a.ports[rY], bY = b.ports[rY];
+        const aPX = panelById[aX.panel_id], bPX = panelById[bX.panel_id];
+        const aPY = panelById[aY.panel_id], bPY = panelById[bY.panel_id];
+        let sa = 0, sb = 0;
+        if (prevArrivalPanel) { if (aPX.id !== prevArrivalPanel.id) sa++; if (bPX.id !== prevArrivalPanel.id) sb++; }
+        if (rNext) { if (!panelHasLinkTo(aPY.id, rY, rNext)) sa++; if (!panelHasLinkTo(bPY.id, rY, rNext)) sb++; }
+        if (sa !== sb) return sa - sb;
+        return (aX.port_number - bX.port_number) || (aY.port_number - bY.port_number);
+      });
+      const chosen = cands[0];
+      usedLinkIds.add(chosen.conn.id);
+      segmentLinks.push({ conn: chosen.conn, portOnX: chosen.ports[rX], portOnY: chosen.ports[rY] });
     }
-    return { connections: outConnections, portsToReserve, aPanel: aResult.panel, bPanel: bResult.panel, intermediates: intermediateData.map((d) => d.panel) };
+
+    const outConnections = [];
+    let seq = 0;
+    for (let i = 0; i < segmentLinks.length; i++) {
+      const sl = segmentLinks[i];
+      const fromPanel = panelById[sl.portOnX.panel_id];
+      const toPanel = panelById[sl.portOnY.panel_id];
+      seq += 1;
+      // Backbone hop — assigned installed cable (no new mapping created).
+      outConnections.push({
+        connection_id: sl.conn.id,
+        from_port: sl.portOnX,
+        to_port: sl.portOnY,
+        connection_type: fromPanel.id === toPanel.id ? "direct" : "panel_to_panel",
+        sequence: seq,
+        label: makeLabel(request.request_number, fromPanel.panel_code, sl.portOnX.port_number, toPanel.panel_code, sl.portOnY.port_number),
+      });
+      // Intra-rack jumper at the intermediate rack connecting this hop's arrival to the next hop's departure.
+      if (i < segmentLinks.length - 1) {
+        const arrival = sl.portOnY;
+        const departure = segmentLinks[i + 1].portOnX;
+        if (arrival.id !== departure.id) {
+          const aPanel = panelById[arrival.panel_id];
+          const dPanel = panelById[departure.panel_id];
+          seq += 1;
+          outConnections.push({
+            from_port: arrival,
+            to_port: departure,
+            connection_type: aPanel.id === dPanel.id ? "direct" : "panel_to_panel",
+            sequence: seq,
+            label: makeLabel(request.request_number, aPanel.panel_code, arrival.port_number, dPanel.panel_code, departure.port_number),
+          });
+        }
+      }
+    }
+
+    // Installed backbone ports are left untouched (same as the no-intermediate
+    // installed route); the jumpers are patch cords created on apply.
+    return { connections: outConnections, portsToReserve: [], routedViaInstalled: true, intermediates: intermediatePanels };
   }
 
   // ---- Auto-design across racks: trace the installed (imported) panel-to-panel mapping ----
@@ -213,7 +284,6 @@ export function suggestIntermediates({ request, panels, ports, connections = [] 
       else if (linksA || linksB) score = 2;
       return { panel: p, rackId: p.rack_id, available, score, linksA, linksB };
     })
-    .filter((s) => s.available >= 2)
     .sort(
       (a, b) =>
         b.score - a.score ||
