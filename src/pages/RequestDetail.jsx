@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { StatusBadge, PRIORITY_COLORS, designCablingPath, nextOrderNumber, EnvBadge, cableTypeLabel } from "@/lib/cabling";
-import { ArrowLeft, ArrowRight, Wand2, CheckCircle2, Printer, User, Calendar, Trash2, Loader2, Route } from "lucide-react";
+import { ArrowLeft, ArrowRight, Wand2, CheckCircle2, User, Calendar, Trash2, Loader2, Route } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -177,46 +177,6 @@ export default function RequestDetail() {
     } catch (err) { toast({ title: "Error", description: err.message, variant: "destructive" }); }
   };
 
-  const printLabels = () => {
-    const labels = connections.map((c) => c.label).join("\n");
-    const win = window.open("", "_blank");
-    if (!win) { toast({ title: "Allow popups to print labels" }); return; }
-    win.document.write(`<html><head><title>Cable Labels — ${r.request_number}</title>
-    <style>
-      @page { size: 40mm 12mm; margin: 0; }
-      body { font-family: 'Courier New', monospace; }
-      .label { width: 40mm; height: 12mm; display: flex; align-items: center; justify-content: center; font-size: 8px; border: 1px solid hsl(var(--muted-foreground)); page-break-after: always; text-align:center; }
-    </style></head><body>
-    ${connections.map((c) => `<div class="label">${c.label}</div>`).join("")}
-    </body></html>`);
-    win.document.close();
-    win.print();
-  };
-
-  const printPatchLabels = () => {
-    const a = r.a_end_label || "";
-    const b = r.b_end_label || "";
-    if (!a && !b) { toast({ title: "No patch-cord labels on this request" }); return; }
-    const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    const blocks = [
-      { tag: "A-END", text: a },
-      { tag: "B-END", text: b },
-    ].filter((x) => x.text);
-    const win = window.open("", "_blank");
-    if (!win) { toast({ title: "Allow popups to print labels" }); return; }
-    win.document.write(`<html><head><title>Patch-Cord Labels — ${r.request_number}</title>
-    <style>
-      @page { size: 50mm 30mm; margin: 2mm; }
-      body { font-family: 'Courier New', monospace; margin: 0; }
-      .label { width: 50mm; min-height: 30mm; box-sizing: border-box; padding: 2mm; font-size: 9px; border: 1px solid #000; page-break-after: always; white-space: pre; }
-      .tag { font-weight: bold; font-size: 8px; letter-spacing: 1px; margin-bottom: 1mm; }
-    </style></head><body>
-    ${blocks.map((x) => `<div class="label"><div class="tag">${x.tag} — ${r.request_number}</div>${esc(x.text)}</div>`).join("")}
-    </body></html>`);
-    win.document.close();
-    win.print();
-  };
-
   return (
     <div className="space-y-6">
       <Link to="/requests" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
@@ -264,11 +224,6 @@ export default function RequestDetail() {
             {r.status === "in_progress" && (
               <Button onClick={complete} className="bg-emerald-600 text-white hover:bg-emerald-700">
                 <CheckCircle2 className="w-4 h-4 mr-1" /> Complete
-              </Button>
-            )}
-            {connections.length > 0 && (
-              <Button onClick={printLabels} variant="ghost">
-                <Printer className="w-4 h-4 mr-1" /> Print Labels
               </Button>
             )}
           </div>
@@ -375,14 +330,7 @@ export default function RequestDetail() {
       {/* Patch-cord labels */}
       {(r.a_end_label || r.b_end_label) && (
         <div className="tech-card rounded-xl p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-semibold flex items-center gap-2">
-              <Printer className="w-4 h-4 text-accent" /> Patch-Cord Labels
-            </h3>
-            <Button onClick={printPatchLabels} variant="outline" size="sm">
-              <Printer className="w-3.5 h-3.5 mr-1" /> Print Patch-Cord Labels
-            </Button>
-          </div>
+          <h3 className="text-sm font-semibold mb-4">Patch-Cord Labels</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <LabelBlock title="A-End Label" text={r.a_end_label} />
             <LabelBlock title="B-End Label" text={r.b_end_label} />
