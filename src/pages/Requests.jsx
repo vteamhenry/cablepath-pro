@@ -306,8 +306,8 @@ export default function Requests() {
         {filtered.length ? filtered.map((r) => (
           <Link key={r.id} to={`/requests/${r.id}`} className="block">
             <div className="tech-card rounded-xl p-4 hover:border-accent/30 transition-colors group">
-              <div className="flex items-center gap-4">
-                <div onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+                <div onClick={(e) => { e.preventDefault(); e.stopPropagation(); }} className="shrink-0">
                   <Checkbox
                     checked={selected.has(r.id)}
                     onCheckedChange={(v) => {
@@ -317,9 +317,13 @@ export default function Requests() {
                     }}
                   />
                 </div>
-                <div className="mono text-xs text-muted-foreground w-28">{r.request_number}</div>
+                <div className="mono text-xs text-muted-foreground w-28 hidden sm:block shrink-0">{r.request_number}</div>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center justify-between gap-2 sm:hidden">
+                    <span className="mono text-xs text-muted-foreground">{r.request_number}</span>
+                    <StatusBadge status={r.status} />
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-medium mono">{rackMap[r.a_end_rack_id]?.rack_code || "—"}</span>
                     <ArrowRight className="w-3 h-3 text-muted-foreground" />
                     <span className="font-medium mono">{rackMap[r.b_end_rack_id]?.rack_code || "—"}</span>
@@ -338,8 +342,18 @@ export default function Requests() {
                     <span className="truncate">{descLabel(r.b_end_description) || "—"}</span>
                   </div>
                 </div>
-                <StatusBadge status={r.status} />
-                <div className="flex gap-1 ml-2" onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
+                <div className="hidden sm:flex items-center gap-3 shrink-0">
+                  <StatusBadge status={r.status} />
+                  <div className="flex gap-1 ml-1" onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
+                    <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setEditTarget(r)}>
+                      <Pencil className="w-3.5 h-3.5" />
+                    </Button>
+                    <Button size="icon" variant="ghost" className="h-8 w-8 hover:text-destructive" onClick={() => setDeleteTarget(r)}>
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                </div>
+                <div className="flex items-center justify-end gap-1 sm:hidden" onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
                   <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setEditTarget(r)}>
                     <Pencil className="w-3.5 h-3.5" />
                   </Button>
