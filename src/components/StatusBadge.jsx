@@ -1,6 +1,7 @@
 import React from "react";
 
 export const STATUS_COLORS = {
+  waiting_for_port: "text-orange-400 bg-orange-500/10 border-orange-500/20",
   new: "text-sky-400 bg-sky-500/10 border-sky-500/20",
   designed: "text-violet-400 bg-violet-500/10 border-violet-500/20",
   approved: "text-amber-400 bg-amber-500/10 border-amber-500/20",

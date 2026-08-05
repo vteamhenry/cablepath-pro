@@ -38,7 +38,8 @@
       "type": "string",
       "title": "B-End Rack",
       "entity": "Rack",
-      "format": "uuid"
+      "format": "uuid",
+      "description": "Optional at creation; when blank the request is held in 'waiting for port' status"
     },
     "b_end_description": {
       "type": "string",
@@ -92,6 +93,7 @@
       "type": "string",
       "title": "Status",
       "enum": [
+        "waiting_for_port",
         "new",
         "designed",
         "approved",
@@ -124,7 +126,6 @@
   "required": [
     "request_number",
     "a_end_rack_id",
-    "b_end_rack_id",
     "cable_type",
     "status"
   ]

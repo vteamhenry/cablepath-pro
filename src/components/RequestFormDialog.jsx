@@ -108,13 +108,13 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!form.a_end_rack_id || !form.b_end_rack_id) { toast({ title: "Select both racks", variant: "destructive" }); return; }
+    if (!form.a_end_rack_id) { toast({ title: "Select an A-end rack", variant: "destructive" }); return; }
     try {
       const base = {
         environment: form.environment || "PRD",
         a_end_rack_id: form.a_end_rack_id,
         a_end_description: [form.a_end_hostname, form.a_end_interface].filter(Boolean).join(" ").trim(),
-        b_end_rack_id: form.b_end_rack_id,
+        b_end_rack_id: form.b_end_rack_id || "",
         b_end_description: [form.b_end_hostname, form.b_end_interface].filter(Boolean).join(" ").trim(),
         cable_type: form.cable_type || "mm_fiber",
         port_speed: form.port_speed || "",
@@ -122,22 +122,27 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
         vlan_id: form.vlan_id || "",
         notes: form.notes || "",
       };
+      const hasB = !!form.b_end_rack_id;
+      const initialStatus = hasB ? "new" : "waiting_for_port";
       if (isEdit) {
-        await base44.entities.CablingRequest.update(initial.id, base);
+        const patch = { ...base };
+        // A previously-waiting request advances to "new" once a B-end rack is assigned.
+        if (initial?.status === "waiting_for_port" && hasB) patch.status = "new";
+        await base44.entities.CablingRequest.update(initial.id, patch);
         toast({ title: "Request updated" });
-      } else if (form.lacp_required && Number(form.lacp_count) > 1) {
+      } else if (form.lacp_required && Number(form.lacp_count) > 1 && hasB) {
         const n = Math.min(Math.max(Number(form.lacp_count), 2), 50);
         const numbers = nextRequestNumbers(existing || [], n);
         const created = await base44.entities.CablingRequest.bulkCreate(
-          numbers.map((num) => ({ ...base, request_number: num, status: "new" }))
+          numbers.map((num) => ({ ...base, request_number: num, status: initialStatus }))
         );
         const ids = created.map((c) => c.id);
         await base44.entities.CablingRequest.bulkUpdate(created.map((c) => ({ id: c.id, lacp: ids })));
         toast({ title: "LACP bundle created", description: `${n} requests · ${numbers[0]} … ${numbers[n - 1]}` });
       } else {
         const number = nextRequestNumber(existing || []);
-        await base44.entities.CablingRequest.create({ ...base, request_number: number, status: "new" });
-        toast({ title: "Request created", description: number });
+        await base44.entities.CablingRequest.create({ ...base, request_number: number, status: initialStatus });
+        toast({ title: "Request created", description: hasB ? number : `${number} · waiting for port assignment` });
       }
       onOpenChange(false);
       onSaved?.();
@@ -174,14 +179,13 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
                 {sortedRacks.map((r) => <option key={r.id} value={r.id}>[{r.environment}] {r.rack_code}</option>)}
               </select>
             </Field>
-            <Field label="B-End Rack *">
+            <Field label="B-End Rack (optional)">
               <select
                 value={form.b_end_rack_id}
                 onChange={(e) => onRackChange("b", e.target.value)}
                 className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono"
-                required
               >
-                <option value="">Select rack…</option>
+                <option value="">Not assigned yet</option>
                 {sortedRacks.map((r) => <option key={r.id} value={r.id}>[{r.environment}] {r.rack_code}</option>)}
               </select>
             </Field>

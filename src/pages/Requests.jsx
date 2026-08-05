@@ -328,7 +328,7 @@ export default function Requests() {
           />
         </div>
         <div className="flex gap-1 bg-muted/30 rounded-lg p-1">
-          {["all", "new", "designed", "in_progress", "completed"].map((f) => (
+          {["all", "waiting_for_port", "new", "designed", "in_progress", "completed"].map((f) => (
             <button
               key={f}
               onClick={() => setFilter(f)}
