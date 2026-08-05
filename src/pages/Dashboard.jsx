@@ -150,7 +150,7 @@ export default function Dashboard() {
           <div className="space-y-2">
             {recentRequests.length ? recentRequests.map((r) => (
               <Link key={r.id} to={`/requests/${r.id}`} className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/40 transition-colors group">
-                <div className="mono text-xs text-muted-foreground w-28 truncate">{r.request_number}</div>
+                <div className="mono text-xs text-muted-foreground w-24 sm:w-28 truncate shrink-0">{r.request_number}</div>
                 <div className="flex-1 min-w-0">
                   <div className="text-sm truncate">{r.request_number}</div>
                   <div className="text-[11px] mono text-muted-foreground uppercase">{cableTypeLabel(r.cable_type)} · {r.priority}</div>
