@@ -115,17 +115,57 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
   };
 
   // When a hostname is chosen, auto-fill that end's rack from the device record.
+  // For switches with a port prefix, also seed the interface field with it.
   const pickHostname = (end, hostname) => {
     const dev = devices.find((d) => d.hostname === hostname);
     const hostKey = end === "a" ? "a_end_hostname" : "b_end_hostname";
     const rackKey = end === "a" ? "a_end_rack_id" : "b_end_rack_id";
+    const ifaceKey = end === "a" ? "a_end_interface" : "b_end_interface";
     if (dev) {
       const rack = racks.find((r) => r.id === dev.rack_id);
-      setForm((f) => ({ ...f, [hostKey]: hostname, [rackKey]: dev.rack_id || "", environment: rack?.environment || f.environment }));
+      setForm((f) => ({
+        ...f,
+        [hostKey]: hostname,
+        [rackKey]: dev.rack_id || "",
+        environment: rack?.environment || f.environment,
+        [ifaceKey]: dev.port_prefix ? dev.port_prefix : (f[ifaceKey] || ""),
+      }));
     } else {
       setForm((f) => ({ ...f, [hostKey]: hostname }));
     }
   };
+
+  const rackMap = useMemo(() => {
+    const m = {};
+    for (const r of (racks || [])) m[r.id] = r;
+    return m;
+  }, [racks]);
+
+  // Cross-check: has this device + interface already been assigned in another request?
+  const findInterfaceConflict = (hostname, iface) => {
+    if (!hostname || !iface) return null;
+    for (const req of existing || []) {
+      if (req.status === "cancelled") continue;
+      if (isEdit && req.id === initial?.id) continue;
+      const a = splitDesc(req.a_end_description);
+      const b = splitDesc(req.b_end_description);
+      if (a.host === hostname && a.port === iface) {
+        return { reqId: req.request_number, matchedEnd: "A-End", otherRackId: req.b_end_rack_id, otherDesc: req.b_end_description };
+      }
+      if (b.host === hostname && b.port === iface) {
+        return { reqId: req.request_number, matchedEnd: "B-End", otherRackId: req.a_end_rack_id, otherDesc: req.a_end_description };
+      }
+    }
+    return null;
+  };
+  const aConflict = useMemo(
+    () => findInterfaceConflict(form.a_end_hostname, form.a_end_interface),
+    [existing, form.a_end_hostname, form.a_end_interface, isEdit, initial]
+  );
+  const bConflict = useMemo(
+    () => findInterfaceConflict(form.b_end_hostname, form.b_end_interface),
+    [existing, form.b_end_hostname, form.b_end_interface, isEdit, initial]
+  );
 
   const submit = async (e) => {
     e.preventDefault();
@@ -276,6 +316,20 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
                 <Field label="A-End Interface"><Input value={form.a_end_interface} onChange={(e) => setForm({ ...form, a_end_interface: e.target.value })} className="mono" placeholder="10MGT#1" /></Field>
                 <Field label="B-End Interface"><Input value={form.b_end_interface} onChange={(e) => setForm({ ...form, b_end_interface: e.target.value })} className="mono" placeholder="XGE1/0/17" /></Field>
               </div>
+              {(aConflict || bConflict) && (
+                <div className="space-y-1">
+                  {aConflict && (
+                    <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[11px] mono text-amber-300">
+                      ⚠ {form.a_end_hostname} {form.a_end_interface} already used in {aConflict.reqId} ({aConflict.matchedEnd}) → other end: [{rackMap[aConflict.otherRackId]?.rack_code || "—"}] {aConflict.otherDesc || "—"}
+                    </div>
+                  )}
+                  {bConflict && (
+                    <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[11px] mono text-amber-300">
+                      ⚠ {form.b_end_hostname} {form.b_end_interface} already used in {bConflict.reqId} ({bConflict.matchedEnd}) → other end: [{rackMap[bConflict.otherRackId]?.rack_code || "—"}] {bConflict.otherDesc || "—"}
+                    </div>
+                  )}
+                </div>
+              )}
               <HostnamePicker
                 label="B-End Hostname"
                 devices={bDevices}

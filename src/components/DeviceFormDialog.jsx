@@ -32,7 +32,7 @@ export default function DeviceFormDialog({ open, onOpenChange, device, racks, on
   }, [device, open]);
 
   function emptyForm() {
-    return { hostname: "", device_type: "switch", environment: "PRD", rack_id: "", ru: "", brand: "", model: "", serial_number: "", cable_side: "front", notes: "" };
+    return { hostname: "", device_type: "switch", environment: "PRD", rack_id: "", ru: "", brand: "", model: "", serial_number: "", cable_side: "front", port_prefix: "", notes: "" };
   }
 
   const onRackChange = (e) => {
@@ -53,6 +53,7 @@ export default function DeviceFormDialog({ open, onOpenChange, device, racks, on
       model: form.model.trim(),
       serial_number: form.serial_number.trim(),
       cable_side: form.cable_side,
+      port_prefix: form.port_prefix.trim(),
       notes: form.notes.trim(),
     });
   };
@@ -72,6 +73,11 @@ export default function DeviceFormDialog({ open, onOpenChange, device, racks, on
               {DEVICE_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
             </select>
           </Field>
+          {form.device_type === "switch" && (
+            <Field label="Port Prefix">
+              <Input value={form.port_prefix} onChange={(e) => setForm({ ...form, port_prefix: e.target.value })} className="mono" placeholder="25G1/0/" />
+            </Field>
+          )}
           <Field label="Rack">
             <select value={form.rack_id || ""} onChange={onRackChange} className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono">
               <option value="">— Select rack —</option>

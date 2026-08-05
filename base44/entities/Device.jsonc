@@ -66,6 +66,11 @@
       "default": "front",
       "description": "Whether the device is cabled from the front or rear of the rack"
     },
+    "port_prefix": {
+      "type": "string",
+      "title": "Port Prefix",
+      "description": "Switch port interface prefix, e.g. 25G1/0/. Auto-fills the interface field when this device is picked as an A/B end in a connection request."
+    },
     "notes": {
       "type": "string",
       "title": "Notes"
