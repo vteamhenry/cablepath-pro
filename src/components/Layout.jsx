@@ -9,7 +9,7 @@ import {
 
 const navItems = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
-  { to: "/racks", label: "Racks & Panels", icon: Server },
+  { to: "/racks", label: "Racks Layout", icon: Server },
   { to: "/requests", label: "Connection Requests", icon: Cable },
   { to: "/work-orders", label: "Work Orders", icon: ClipboardList },
   { to: "/capacity", label: "Capacity", icon: Gauge },

@@ -50,12 +50,13 @@ export default function Racks() {
         }
         return out;
       };
-      const [racks, panels, ports] = await Promise.all([
+      const [racks, panels, ports, devices] = await Promise.all([
         fetchAllStable(base44.entities.Rack, 1000),
         fetchAllStable(base44.entities.Panel, 1000),
         fetchAllStable(base44.entities.Port, 2000),
+        fetchAllStable(base44.entities.Device, 2000),
       ]);
-      return { racks, panels, ports };
+      return { racks, panels, ports, devices };
     },
   });
 
@@ -177,13 +178,14 @@ export default function Racks() {
 
   if (isLoading) return <div className="h-8 w-48 bg-muted/40 rounded animate-pulse" />;
 
-  const { racks, panels, ports } = data;
-  const visibleRacks = envFilter === "all" ? racks : racks.filter((r) => r.environment === envFilter);
+  const { racks, panels, ports, devices } = data;
+  const visibleRacks = (envFilter === "all" ? racks : racks.filter((r) => r.environment === envFilter))
+    .slice().sort((a, b) => (a.rack_code || "").localeCompare(b.rack_code || ""));
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Racks & Panels"
+        title="Racks Layout"
         subtitle="Physical infrastructure inventory"
         action={
           <div className="flex gap-2">
@@ -249,6 +251,7 @@ export default function Racks() {
       <div className="space-y-3">
         {visibleRacks.length ? visibleRacks.map((rack) => {
           const rackPanels = panels.filter((p) => p.rack_id === rack.id);
+          const rackDevices = (devices || []).filter((d) => d.rack_id === rack.id);
           const rackPortIds = rackPanels.flatMap((p) => ports.filter((po) => po.panel_id === p.id).map((po) => po.id));
           const rackPorts = ports.filter((po) => rackPortIds.includes(po.id));
           const util = portUtilization(rackPorts);
@@ -265,8 +268,8 @@ export default function Racks() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-3">
-                    <span className="mono font-semibold">{rack.rack_code}</span>
                     {rack.environment && <EnvBadge environment={rack.environment} />}
+                    <span className="mono font-semibold">{rack.rack_code}</span>
                     <span className="text-muted-foreground text-sm">·</span>
                     <span className="text-sm text-muted-foreground">{rack.row}{rack.position ? `-${rack.position}` : ""}</span>
                   </div>
@@ -284,6 +287,25 @@ export default function Racks() {
 
               {isOpen && (
                 <div className="border-t border-border px-5 py-4 space-y-3 bg-muted/10">
+                  {rackDevices.length > 0 && (
+                    <div className="rounded-lg border border-border bg-card/50 overflow-hidden">
+                      <div className="flex items-center gap-3 px-4 py-2.5 border-b border-border">
+                        <Server className="w-3.5 h-3.5 text-muted-foreground" />
+                        <span className="mono text-sm font-medium">Devices</span>
+                        <span className="text-[11px] mono text-muted-foreground">{rackDevices.length} installed</span>
+                      </div>
+                      <div className="divide-y divide-border/60">
+                        {rackDevices.map((d) => (
+                          <div key={d.id} className="flex items-center gap-3 px-4 py-2 text-sm">
+                            <span className="mono font-medium">{d.hostname}</span>
+                            <span className="text-[11px] mono uppercase tracking-wider text-muted-foreground">{d.device_type}</span>
+                            {d.ru && <span className="text-[11px] mono text-muted-foreground">U {d.ru}</span>}
+                            <span className="text-xs text-muted-foreground truncate">{[d.brand, d.model].filter(Boolean).join(" ")}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   {rackPanels.length ? rackPanels.map((panel) => {
                     const panelPorts = ports.filter((p) => p.panel_id === panel.id).sort((a, b) => a.port_number - b.port_number);
                     const putil = portUtilization(panelPorts);
@@ -418,6 +440,7 @@ function AddPanelForm({ onSubmit, open, setOpen }) {
           </select>
         </Field>
         <Field label="Port Count"><Input name="port_count" type="number" defaultValue="24" className="mono" /></Field>
+        <Field label="U Position"><Input name="u_position" placeholder="20-22" className="mono" /></Field>
       </div>
       <div className="flex gap-2">
         <Button type="submit" size="sm">Create Panel & Ports</Button>

@@ -52,6 +52,7 @@ export default function DeviceFormDialog({ open, onOpenChange, device, racks, on
   // Fetch existing devices + panels to cross-check rack/RU overlaps.
   const { data: overlapData } = useQuery({
     queryKey: ["device-overlap-check"],
+    enabled: open,
     queryFn: async () => {
       const [devices, panels] = await Promise.all([
         base44.entities.Device.list(null, 2000),
@@ -73,6 +74,14 @@ export default function DeviceFormDialog({ open, onOpenChange, device, racks, on
     const rackId = e.target.value;
     const rack = (racks || []).find((r) => r.id === rackId);
     setForm((f) => ({ ...f, rack_id: rackId, environment: rack?.environment || f.environment }));
+  };
+
+  const onEnvChange = (e) => {
+    const env = e.target.value;
+    setForm((f) => {
+      const stillValid = (racks || []).some((r) => r.id === f.rack_id && r.environment === env);
+      return { ...f, environment: env, rack_id: stillValid ? f.rack_id : "" };
+    });
   };
 
   const buildPayload = () => ({
@@ -141,10 +150,15 @@ export default function DeviceFormDialog({ open, onOpenChange, device, racks, on
               <Input value={form.port_prefix} onChange={(e) => setForm({ ...form, port_prefix: e.target.value })} className="mono" placeholder="25G1/0/" />
             </Field>
           )}
+          <Field label="Environment *">
+            <select value={form.environment} onChange={onEnvChange} className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono">
+              {ENVIRONMENTS.map((env) => <option key={env} value={env}>{env}</option>)}
+            </select>
+          </Field>
           <Field label="Rack">
             <select value={form.rack_id || ""} onChange={onRackChange} className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono">
               <option value="">— Select rack —</option>
-              {(racks || []).sort((a, b) => a.rack_code.localeCompare(b.rack_code)).map((r) => (
+              {(racks || []).filter((r) => r.environment === form.environment).sort((a, b) => a.rack_code.localeCompare(b.rack_code)).map((r) => (
                 <option key={r.id} value={r.id}>{r.rack_code}</option>
               ))}
             </select>
@@ -165,11 +179,6 @@ export default function DeviceFormDialog({ open, onOpenChange, device, racks, on
             <select value={form.cable_side} onChange={(e) => setForm({ ...form, cable_side: e.target.value })} className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono">
               <option value="front">front</option>
               <option value="rear">rear</option>
-            </select>
-          </Field>
-          <Field label="Environment">
-            <select value={form.environment} onChange={(e) => setForm({ ...form, environment: e.target.value })} className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono">
-              {ENVIRONMENTS.map((env) => <option key={env} value={env}>{env}</option>)}
             </select>
           </Field>
           <div className="md:col-span-2">
