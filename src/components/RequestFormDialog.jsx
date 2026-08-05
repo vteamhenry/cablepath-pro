@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/use-toast";
 import HostnamePicker from "@/components/HostnamePicker";
+import LacpMemberFields from "@/components/LacpMemberFields";
 
 const splitDesc = (d) => {
   const toks = String(d || "").trim().split(/\s+/);
@@ -26,7 +27,7 @@ const EMPTY = {
   b_end_rack_id: "",
   a_end_hostname: "",
   a_end_interface: "",
-  a_end_interfaces: [],
+  members: [],
   b_end_hostname: "",
   b_end_interface: "",
   cable_type: "mm_fiber",
@@ -102,6 +103,8 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
   const aDevices = useMemo(() => filterBy(form.a_end_rack_id), [devices, form.a_end_rack_id, form.environment]);
   const bDevices = useMemo(() => filterBy(form.b_end_rack_id), [devices, form.b_end_rack_id, form.environment]);
 
+  const lacpActive = !isEdit && form.category === "network" && form.lacp_required && Number(form.lacp_count) > 1;
+
   const onRackChange = (end, rackId) => {
     const rack = racks.find((r) => r.id === rackId);
     const key = end === "a" ? "a_end_rack_id" : "b_end_rack_id";
@@ -111,45 +114,76 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!form.a_end_rack_id) { toast({ title: "Select an A-end rack", variant: "destructive" }); return; }
+    const isSan = form.category === "san";
+    const shared = {
+      environment: form.environment || "PRD",
+      category: form.category || "network",
+      cable_type: form.cable_type || "mm_fiber",
+      port_speed: isSan ? "" : (form.port_speed || ""),
+      trunk_access: isSan ? "na" : (form.trunk_access || "na"),
+      vlan_id: isSan ? "" : (form.vlan_id || ""),
+      notes: form.notes || "",
+    };
+    const buildEnd = (rackId, hostname, iface) => ({
+      rack_id: rackId || "",
+      description: [hostname, iface].filter(Boolean).join(" ").trim(),
+    });
     try {
-      const isSan = form.category === "san";
-      const aDesc = (iface) => [form.a_end_hostname, iface].filter(Boolean).join(" ").trim();
-      const bDesc = [form.b_end_hostname, form.b_end_interface].filter(Boolean).join(" ").trim();
-      const base = {
-        environment: form.environment || "PRD",
-        category: form.category || "network",
-        a_end_rack_id: form.a_end_rack_id,
-        b_end_rack_id: form.b_end_rack_id || "",
-        b_end_description: bDesc,
-        cable_type: form.cable_type || "mm_fiber",
-        port_speed: isSan ? "" : (form.port_speed || ""),
-        trunk_access: isSan ? "na" : (form.trunk_access || "na"),
-        vlan_id: isSan ? "" : (form.vlan_id || ""),
-        notes: form.notes || "",
-      };
-      const hasB = !!form.b_end_rack_id;
-      const initialStatus = hasB ? "new" : "waiting_for_port";
       if (isEdit) {
-        const patch = { ...base, a_end_description: aDesc(form.a_end_interface) };
+        const a = buildEnd(form.a_end_rack_id, form.a_end_hostname, form.a_end_interface);
+        const b = buildEnd(form.b_end_rack_id, form.b_end_hostname, form.b_end_interface);
+        const patch = {
+          ...shared,
+          a_end_rack_id: a.rack_id,
+          a_end_description: a.description,
+          b_end_rack_id: b.rack_id,
+          b_end_description: b.description,
+        };
         // A previously-waiting request advances to "new" once a B-end rack is assigned.
-        if (initial?.status === "waiting_for_port" && hasB) patch.status = "new";
+        if (initial?.status === "waiting_for_port" && b.rack_id) patch.status = "new";
         await base44.entities.CablingRequest.update(initial.id, patch);
         toast({ title: "Request updated" });
-      } else if (!isSan && form.lacp_required && Number(form.lacp_count) > 1 && hasB) {
+      } else if (!isSan && form.lacp_required && Number(form.lacp_count) > 1) {
         const n = Math.min(Math.max(Number(form.lacp_count), 2), 50);
-        const ifaces = Array.from({ length: n }, (_, i) => (form.a_end_interfaces || [])[i] || "");
+        const members = Array.from({ length: n }, (_, i) => (form.members || [])[i] || {});
+        if (members.some((m) => !m.a_end_rack_id)) {
+          toast({ title: "Enter the A-end rack for every LACP member", variant: "destructive" });
+          return;
+        }
         const numbers = nextRequestNumbers(existing || [], n);
-        const created = await base44.entities.CablingRequest.bulkCreate(
-          numbers.map((num, i) => ({ ...base, request_number: num, status: initialStatus, a_end_description: aDesc(ifaces[i]) }))
-        );
+        const payloads = numbers.map((num, i) => {
+          const m = members[i];
+          const a = buildEnd(m.a_end_rack_id, m.a_end_hostname, m.a_end_interface);
+          const b = buildEnd(m.b_end_rack_id, m.b_end_hostname, m.b_end_interface);
+          return {
+            ...shared,
+            request_number: num,
+            status: b.rack_id ? "new" : "waiting_for_port",
+            a_end_rack_id: a.rack_id,
+            a_end_description: a.description,
+            b_end_rack_id: b.rack_id,
+            b_end_description: b.description,
+          };
+        });
+        const created = await base44.entities.CablingRequest.bulkCreate(payloads);
         const ids = created.map((c) => c.id);
         await base44.entities.CablingRequest.bulkUpdate(created.map((c) => ({ id: c.id, lacp: ids })));
         toast({ title: "LACP bundle created", description: `${n} requests · ${numbers[0]} … ${numbers[n - 1]}` });
       } else {
+        if (!form.a_end_rack_id) { toast({ title: "Select an A-end rack", variant: "destructive" }); return; }
+        const a = buildEnd(form.a_end_rack_id, form.a_end_hostname, form.a_end_interface);
+        const b = buildEnd(form.b_end_rack_id, form.b_end_hostname, form.b_end_interface);
         const number = nextRequestNumber(existing || []);
-        await base44.entities.CablingRequest.create({ ...base, request_number: number, status: initialStatus, a_end_description: aDesc(form.a_end_interface) });
-        toast({ title: "Request created", description: hasB ? number : `${number} · waiting for port assignment` });
+        await base44.entities.CablingRequest.create({
+          ...shared,
+          request_number: number,
+          status: b.rack_id ? "new" : "waiting_for_port",
+          a_end_rack_id: a.rack_id,
+          a_end_description: a.description,
+          b_end_rack_id: b.rack_id,
+          b_end_description: b.description,
+        });
+        toast({ title: "Request created", description: b.rack_id ? number : `${number} · waiting for port assignment` });
       }
       onOpenChange(false);
       onSaved?.();
@@ -160,7 +194,7 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="bg-card border-border max-w-lg">
+      <DialogContent className={`bg-card border-border ${lacpActive ? "max-w-2xl" : "max-w-lg"}`}>
         <DialogHeader>
           <DialogTitle>{isEdit ? "Edit Connection Request" : "New Connection Request"}</DialogTitle>
         </DialogHeader>
@@ -184,47 +218,69 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
               <option value="san">SAN</option>
             </select>
           </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="A-End Rack *">
-              <select
-                value={form.a_end_rack_id}
-                onChange={(e) => onRackChange("a", e.target.value)}
-                className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono"
-                required
-              >
-                <option value="">Select rack…</option>
-                {sortedRacks.map((r) => <option key={r.id} value={r.id}>[{r.environment}] {r.rack_code}</option>)}
-              </select>
-            </Field>
-            <Field label="B-End Rack (optional)">
-              <select
-                value={form.b_end_rack_id}
-                onChange={(e) => onRackChange("b", e.target.value)}
-                className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono"
-              >
-                <option value="">Not assigned yet</option>
-                {sortedRacks.map((r) => <option key={r.id} value={r.id}>[{r.environment}] {r.rack_code}</option>)}
-              </select>
-            </Field>
-          </div>
-          <HostnamePicker
-            label="A-End Hostname"
-            devices={aDevices}
-            value={form.a_end_hostname}
-            onChange={(v) => setForm({ ...form, a_end_hostname: v })}
-            placeholder="Search device hostname…"
-          />
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="A-End Interface"><Input value={form.a_end_interface} onChange={(e) => setForm({ ...form, a_end_interface: e.target.value })} className="mono" placeholder="10MGT#1" /></Field>
-            <Field label="B-End Interface"><Input value={form.b_end_interface} onChange={(e) => setForm({ ...form, b_end_interface: e.target.value })} className="mono" placeholder="XGE1/0/17" /></Field>
-          </div>
-          <HostnamePicker
-            label="B-End Hostname"
-            devices={bDevices}
-            value={form.b_end_hostname}
-            onChange={(v) => setForm({ ...form, b_end_hostname: v })}
-            placeholder="Search device hostname…"
-          />
+          {!lacpActive ? (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="A-End Rack *">
+                  <select
+                    value={form.a_end_rack_id}
+                    onChange={(e) => onRackChange("a", e.target.value)}
+                    className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono"
+                    required
+                  >
+                    <option value="">Select rack…</option>
+                    {sortedRacks.map((r) => <option key={r.id} value={r.id}>[{r.environment}] {r.rack_code}</option>)}
+                  </select>
+                </Field>
+                <Field label="B-End Rack (optional)">
+                  <select
+                    value={form.b_end_rack_id}
+                    onChange={(e) => onRackChange("b", e.target.value)}
+                    className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono"
+                  >
+                    <option value="">Not assigned yet</option>
+                    {sortedRacks.map((r) => <option key={r.id} value={r.id}>[{r.environment}] {r.rack_code}</option>)}
+                  </select>
+                </Field>
+              </div>
+              <HostnamePicker
+                label="A-End Hostname"
+                devices={aDevices}
+                value={form.a_end_hostname}
+                onChange={(v) => setForm({ ...form, a_end_hostname: v })}
+                placeholder="Search device hostname…"
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="A-End Interface"><Input value={form.a_end_interface} onChange={(e) => setForm({ ...form, a_end_interface: e.target.value })} className="mono" placeholder="10MGT#1" /></Field>
+                <Field label="B-End Interface"><Input value={form.b_end_interface} onChange={(e) => setForm({ ...form, b_end_interface: e.target.value })} className="mono" placeholder="XGE1/0/17" /></Field>
+              </div>
+              <HostnamePicker
+                label="B-End Hostname"
+                devices={bDevices}
+                value={form.b_end_hostname}
+                onChange={(v) => setForm({ ...form, b_end_hostname: v })}
+                placeholder="Search device hostname…"
+              />
+            </>
+          ) : (
+            <div className="space-y-3 max-h-[40vh] overflow-auto pr-1">
+              {Array.from({ length: Math.min(Number(form.lacp_count), 50) }).map((_, i) => (
+                <LacpMemberFields
+                  key={i}
+                  index={i}
+                  member={(form.members || [])[i] || {}}
+                  onChange={(m) => {
+                    const arr = [...(form.members || [])];
+                    arr[i] = m;
+                    setForm({ ...form, members: arr });
+                  }}
+                  sortedRacks={sortedRacks}
+                  devices={devices}
+                  environment={form.environment}
+                />
+              ))}
+            </div>
+          )}
           <Field label="Cable Type">
             <select
               value={form.cable_type}
@@ -253,7 +309,7 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
                     <Checkbox checked={form.lacp_required} onCheckedChange={(v) => {
                       const on = !!v;
                       const n = Math.min(Math.max(Number(form.lacp_count) || 2, 2), 50);
-                      setForm({ ...form, lacp_required: on, a_end_interfaces: on ? Array.from({ length: n }, (_, i) => (form.a_end_interfaces || [])[i] || "") : [] });
+                      setForm({ ...form, lacp_required: on, members: on ? Array.from({ length: n }, (_, i) => (form.members || [])[i] || {}) : [] });
                     }} />
                     Require LACP
                   </label>
@@ -261,28 +317,12 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
                     <Field label="Number of ports in LACP">
                       <Input type="number" min={2} max={50} value={form.lacp_count} onChange={(e) => {
                         const n = Math.min(Math.max(Number(e.target.value) || 2, 2), 50);
-                        setForm({ ...form, lacp_count: n, a_end_interfaces: Array.from({ length: n }, (_, i) => (form.a_end_interfaces || [])[i] || "") });
+                        setForm({ ...form, lacp_count: n, members: Array.from({ length: n }, (_, i) => (form.members || [])[i] || {}) });
                       }} className="mono" />
                     </Field>
                   )}
-                  {form.lacp_required && Number(form.lacp_count) > 1 && (
-                    <div className="space-y-2 pt-2 border-t border-border">
-                      <div className="text-[11px] mono text-muted-foreground uppercase tracking-wider">A-End Interfaces ({Number(form.lacp_count)} members)</div>
-                      {Array.from({ length: Math.min(Number(form.lacp_count), 50) }).map((_, i) => (
-                        <Field key={i} label={`A-End Interface ${i + 1}`}>
-                          <Input
-                            value={(form.a_end_interfaces || [])[i] || ""}
-                            onChange={(e) => {
-                              const arr = [...(form.a_end_interfaces || [])];
-                              arr[i] = e.target.value;
-                              setForm({ ...form, a_end_interfaces: arr });
-                            }}
-                            className="mono"
-                            placeholder={`10MGT#${i + 1}`}
-                          />
-                        </Field>
-                      ))}
-                    </div>
+                  {lacpActive && (
+                    <p className="text-[11px] mono text-muted-foreground">Enter each member's A-end and B-end rack, device and interface above.</p>
                   )}
                 </div>
               )}
