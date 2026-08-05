@@ -52,11 +52,20 @@ export async function designCablingPath({ request, panels, ports, connections = 
     };
   }
 
+  // Auto-discover the hub chain for multi-rack requests when no intermediates were
+  // supplied — finds the shortest available installed backbone route and feeds the
+  // intermediate racks into the multi-hop design below.
+  let hubs = intermediatePanels;
+  if (hubs.length === 0 && !sameRack) {
+    const discovered = autoDiscoverHubs({ request, panels, ports, connections });
+    if (discovered.chain && discovered.intermediates.length) hubs = discovered.intermediates;
+  }
+
   // Multi-hop design: route through the installed (imported) inter-rack mapping for
   // each rack-to-rack hop (ASSIGNING existing backbone cables), and create only the
   // intra-rack jumper at each intermediate rack (a request patch cord). No new
   // inter-rack mapping is invented.
-  if (intermediatePanels.length > 0) {
+  if (hubs.length > 0) {
     const installed = (connections || []).filter((c) => !c.request_id);
 
     // Index installed links by rack pair, keeping the port on each rack side.
@@ -75,7 +84,7 @@ export async function designCablingPath({ request, panels, ports, connections = 
     // Ordered, de-duplicated intermediate racks (selected panels → their racks),
     // excluding the A and B racks.
     const chain = [request.a_end_rack_id];
-    intermediatePanels.forEach((p) => {
+    hubs.forEach((p) => {
       if (p.rack_id && p.rack_id !== request.a_end_rack_id && p.rack_id !== request.b_end_rack_id && chain[chain.length - 1] !== p.rack_id) chain.push(p.rack_id);
     });
     chain.push(request.b_end_rack_id);
@@ -156,7 +165,7 @@ export async function designCablingPath({ request, panels, ports, connections = 
 
     // Installed backbone ports are left untouched (same as the no-intermediate
     // installed route); the jumpers are patch cords created on apply.
-    return { connections: outConnections, portsToReserve: [], routedViaInstalled: true, intermediates: intermediatePanels };
+    return { connections: outConnections, portsToReserve: [], routedViaInstalled: true, intermediates: hubs };
   }
 
   // ---- Auto-design across racks: trace the installed (imported) panel-to-panel mapping ----
@@ -229,6 +238,85 @@ export async function designCablingPath({ request, panels, ports, connections = 
 
   // Ports belong to the fixed installed plant — do not modify their status.
   return { connections: outConnections, portsToReserve: [], routedViaInstalled: true };
+}
+
+/**
+ * Auto-discover the shortest available installed backbone route between the A-end
+ * and B-end racks and return the intermediate (hub) racks/panels along it.
+ *
+ * Used by designCablingPath when no intermediates are supplied, so multi-rack
+ * requests are assigned automatically instead of requiring manual hub selection.
+ *
+ * Returns { chain: rackId[], intermediates: Panel[] } or { chain: null }.
+ */
+export function autoDiscoverHubs({ request, panels, ports, connections = [] }) {
+  const panelById = {}; panels.forEach((p) => (panelById[p.id] = p));
+  const portById = {}; ports.forEach((p) => (portById[p.id] = p));
+
+  // Rack-level adjacency from installed (unassigned), non-faulty, matching-type inter-rack links.
+  const neighbors = {};
+  const addLink = (a, b) => {
+    if (!a || !b || a === b) return;
+    (neighbors[a] = neighbors[a] || new Set()).add(b);
+    (neighbors[b] = neighbors[b] || new Set()).add(a);
+  };
+  for (const c of (connections || [])) {
+    if (c.request_id) continue;
+    const fp = portById[c.from_port_id], tp = portById[c.to_port_id];
+    if (!fp || !tp) continue;
+    if (fp.status === "faulty" || tp.status === "faulty") continue;
+    const fP = panelById[fp.panel_id], tP = panelById[tp.panel_id];
+    if (!fP || !tP) continue;
+    if (fP.type !== request.cable_type || tP.type !== request.cable_type) continue;
+    addLink(fP.rack_id, tP.rack_id);
+  }
+
+  const A = request.a_end_rack_id;
+  const B = request.b_end_rack_id;
+  if (!A || !B || A === B) return { chain: null };
+
+  // BFS shortest rack path A → B.
+  let chain = null;
+  const queue = [[A]];
+  const seen = new Set([A]);
+  while (queue.length) {
+    const path = queue.shift();
+    const cur = path[path.length - 1];
+    if (cur === B) { chain = path; break; }
+    for (const n of neighbors[cur] || []) {
+      if (!seen.has(n)) { seen.add(n); queue.push([...path, n]); }
+    }
+  }
+  if (!chain) return { chain: null };
+
+  const hubRackIds = chain.slice(1, -1);
+  if (!hubRackIds.length) return { chain, intermediates: [] };
+
+  // Pick a representative bridge panel per hub rack — one with installed links to
+  // both the previous and next rack in the chain, so the multi-hop design can keep
+  // jumpers on a single panel where the mapping allows.
+  const intermediates = hubRackIds.map((rid, idx) => {
+    const prev = chain[idx];
+    const next = chain[idx + 2];
+    const rackPanels = panels.filter((p) => p.rack_id === rid && p.type === request.cable_type);
+    const hasLinkTo = (panelId, toRack) =>
+      (connections || []).some((c) => {
+        if (c.request_id) return false;
+        const fp = portById[c.from_port_id], tp = portById[c.to_port_id];
+        if (!fp || !tp) return false;
+        const fP = panelById[fp.panel_id], tP = panelById[tp.panel_id];
+        if (!fP || !tP) return false;
+        if (fP.type !== request.cable_type || tP.type !== request.cable_type) return false;
+        return (fP.id === panelId && tP.rack_id === toRack) || (tP.id === panelId && fP.rack_id === toRack);
+      });
+    return (
+      rackPanels.find((pn) => hasLinkTo(pn.id, prev) && hasLinkTo(pn.id, next)) ||
+      rackPanels[0] ||
+      null
+    );
+  }).filter(Boolean);
+
+  return { chain, intermediates };
 }
 
 /**

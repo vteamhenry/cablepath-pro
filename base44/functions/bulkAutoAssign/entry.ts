@@ -50,55 +50,111 @@ function designOne({ request, panels, ports, connections, assignedConnIds, reser
   if (!aPanels.length) return { error: `No ${ct} panels at A-end rack` };
   if (!bPanels.length) return { error: `No ${ct} panels at B-end rack` };
 
-  // Adjacency over installed (unassigned) connections of matching type.
-  const adj = {};
+  // Rack-level adjacency from installed (unassigned), non-faulty, matching-type inter-rack links.
+  const rackNeighbors = {};
   for (const c of connections) {
     if (c.request_id) continue;
     if (assignedConnIds.has(c.id)) continue;
     const fp = portById[c.from_port_id], tp = portById[c.to_port_id];
     if (!fp || !tp) continue;
     if (fp.status === "faulty" || tp.status === "faulty") continue;
-    const fPanel = panelById[fp.panel_id], tPanel = panelById[tp.panel_id];
-    if (!fPanel || !tPanel) continue;
-    if (fPanel.type !== ct || tPanel.type !== ct) continue;
-    (adj[fp.id] = adj[fp.id] || []).push({ to: tp.id, conn: c });
-    (adj[tp.id] = adj[tp.id] || []).push({ to: fp.id, conn: c });
+    const fP = panelById[fp.panel_id], tP = panelById[tp.panel_id];
+    if (!fP || !tP) continue;
+    if (fP.type !== ct || tP.type !== ct) continue;
+    if (fP.rack_id === tP.rack_id) continue;
+    (rackNeighbors[fP.rack_id] = rackNeighbors[fP.rack_id] || new Set()).add(tP.rack_id);
+    (rackNeighbors[tP.rack_id] = rackNeighbors[tP.rack_id] || new Set()).add(fP.rack_id);
   }
 
-  const aStartPorts = ports
-    .filter((p) => {
-      const panel = panelById[p.panel_id];
-      return panel && panel.rack_id === aRack && panel.type === ct && p.status !== "faulty";
-    })
-    .sort((a, b) => a.port_number - b.port_number)
-    .filter((p) => adj[p.id] && adj[p.id].length);
-  const isBPort = (portId) => {
-    const p = portById[portId]; if (!p) return false;
-    const panel = panelById[p.panel_id];
-    return panel && panel.rack_id === bRack;
-  };
+  // BFS shortest rack path A → B (auto-discover the hub chain).
+  let chain = null;
+  const rq = [[aRack]];
+  const rseen = new Set([aRack]);
+  while (rq.length) {
+    const path = rq.shift();
+    const cur = path[path.length - 1];
+    if (cur === bRack) { chain = path; break; }
+    for (const n of rackNeighbors[cur] || []) {
+      if (!rseen.has(n)) { rseen.add(n); rq.push([...path, n]); }
+    }
+  }
+  if (!chain) return { error: `No installed ${ct} route found between A-end and B-end racks` };
 
-  let best = null;
-  const visited = new Set();
-  const queue = aStartPorts.map((p) => ({ portId: p.id, path: [p.id], conns: [] }));
-  while (queue.length) {
-    const node = queue.shift();
-    if (visited.has(node.portId)) continue;
-    visited.add(node.portId);
-    if (node.path.length > 1 && isBPort(node.portId)) { best = node; break; }
-    for (const n of adj[node.portId] || []) {
-      if (node.path.includes(n.to)) continue;
-      queue.push({ portId: n.to, path: [...node.path, n.to], conns: [...node.conns, n.conn] });
+  // Index installed links by rack pair (matching type, non-faulty, unassigned).
+  const linksByKey = {};
+  for (const c of connections) {
+    if (c.request_id) continue;
+    if (assignedConnIds.has(c.id)) continue;
+    const fp = portById[c.from_port_id], tp = portById[c.to_port_id];
+    if (!fp || !tp) continue;
+    if (fp.status === "faulty" || tp.status === "faulty") continue;
+    const fP = panelById[fp.panel_id], tP = panelById[tp.panel_id];
+    if (!fP || !tP) continue;
+    if (fP.type !== ct || tP.type !== ct) continue;
+    if (fP.rack_id === tP.rack_id) continue;
+    const key = fP.rack_id < tP.rack_id ? `${fP.rack_id}|${tP.rack_id}` : `${tP.rack_id}|${fP.rack_id}`;
+    (linksByKey[key] = linksByKey[key] || []).push({ conn: c, ports: { [fP.rack_id]: fp, [tP.rack_id]: tp } });
+  }
+  const usedLocal = new Set();
+  const linksFor = (rX, rY) => {
+    const key = rX < rY ? `${rX}|${rY}` : `${rY}|${rX}`;
+    return (linksByKey[key] || []).filter((l) => !usedLocal.has(l.conn.id));
+  };
+  const panelHasLinkTo = (panelId, rX, rY) =>
+    linksFor(rX, rY).some((l) => panelById[l.ports[rX].panel_id].id === panelId);
+
+  // Pick an installed link for each consecutive rack pair, preferring same-panel jumpers.
+  const segmentLinks = [];
+  for (let i = 0; i < chain.length - 1; i++) {
+    const rX = chain[i], rY = chain[i + 1];
+    const cands = linksFor(rX, rY);
+    if (!cands.length) return { error: `No installed ${ct} link for hop ${i + 1}` };
+    const rNext = i < chain.length - 2 ? chain[i + 2] : null;
+    const prevArrivalPanel = i > 0 ? panelById[segmentLinks[i - 1].portOnY.panel_id] : null;
+    cands.sort((a, b) => {
+      const aX = a.ports[rX], bX = b.ports[rX], aY = a.ports[rY], bY = b.ports[rY];
+      const aPX = panelById[aX.panel_id], bPX = panelById[bX.panel_id];
+      const aPY = panelById[aY.panel_id], bPY = panelById[bY.panel_id];
+      let sa = 0, sb = 0;
+      if (prevArrivalPanel) { if (aPX.id !== prevArrivalPanel.id) sa++; if (bPX.id !== prevArrivalPanel.id) sb++; }
+      if (rNext) { if (!panelHasLinkTo(aPY.id, rY, rNext)) sa++; if (!panelHasLinkTo(bPY.id, rY, rNext)) sb++; }
+      if (sa !== sb) return sa - sb;
+      return (aX.port_number - bX.port_number) || (aY.port_number - bY.port_number);
+    });
+    const chosen = cands[0];
+    usedLocal.add(chosen.conn.id);
+    segmentLinks.push({ conn: chosen.conn, portOnX: chosen.ports[rX], portOnY: chosen.ports[rY] });
+  }
+
+  // Assign installed backbone links and create intra-rack jumpers at intermediate racks.
+  const assignConns = [];
+  const createConns = [];
+  let seq = 0;
+  for (let i = 0; i < segmentLinks.length; i++) {
+    const sl = segmentLinks[i];
+    const fP = panelById[sl.portOnX.panel_id], tP = panelById[sl.portOnY.panel_id];
+    seq += 1;
+    assignConns.push({ id: sl.conn.id, request_id: request.id, sequence: seq });
+    if (i < segmentLinks.length - 1) {
+      const arrival = sl.portOnY;
+      const departure = segmentLinks[i + 1].portOnX;
+      if (arrival.id !== departure.id) {
+        const aP = panelById[arrival.panel_id], dP = panelById[departure.panel_id];
+        seq += 1;
+        createConns.push({
+          request_id: request.id, from_port_id: arrival.id, to_port_id: departure.id,
+          sequence: seq, connection_type: aP.id === dP.id ? "direct" : "panel_to_panel",
+          status: "planned", origin: "request",
+          label: makeLabel(request.request_number, aP.panel_code, arrival.port_number, dP.panel_code, departure.port_number),
+        });
+      }
     }
   }
 
-  if (!best) return { error: `No installed ${ct} route found between A-end and B-end racks` };
-
-  const assignConns = [];
-  for (let i = 0; i < best.conns.length; i++) {
-    assignConns.push({ id: best.conns[i].id, request_id: request.id, sequence: i + 1 });
-  }
-  return { designed: true, kind: "installed", hops: best.conns.length, assignConns, assignConnIds: best.conns.map((c) => c.id) };
+  return {
+    designed: true, kind: "multi", hops: assignConns.length + createConns.length,
+    assignConns, assignConnIds: assignConns.map((c) => c.id), createConns,
+  };
 }
 
 export default async function(req) {
@@ -145,6 +201,7 @@ export default async function(req) {
         if (outcome.reservePortIds) outcome.reservePortIds.forEach((pid) => reservedPortIds.add(pid));
         if (outcome.assignConns) connUpdates.push(...outcome.assignConns);
         if (outcome.createConn) connsToCreate.push(outcome.createConn);
+        if (outcome.createConns) connsToCreate.push(...outcome.createConns);
         if (outcome.reservePorts) portReserves.push(...outcome.reservePorts);
         reqUpdates.push({ id: rid, status: "designed" });
         results.push({ id: rid, request_number: request.request_number, status: "designed", hops: outcome.hops });
