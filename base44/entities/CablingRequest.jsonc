@@ -61,6 +61,33 @@
       "title": "UTP Colour",
       "description": "UTP cable colour (for copper runs), captured from the import spreadsheet"
     },
+    "port_speed": {
+      "type": "string",
+      "title": "Port Speed",
+      "description": "e.g. 1G, 10G, 25G"
+    },
+    "trunk_access": {
+      "type": "string",
+      "title": "Trunk / Access",
+      "enum": [
+        "trunk",
+        "access",
+        "na"
+      ],
+      "default": "na"
+    },
+    "vlan_id": {
+      "type": "string",
+      "title": "VLAN ID"
+    },
+    "lacp": {
+      "type": "array",
+      "title": "LACP Group",
+      "items": {
+        "type": "string"
+      },
+      "description": "Request ids linked in the same LACP bundle"
+    },
     "status": {
       "type": "string",
       "title": "Status",

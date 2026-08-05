@@ -412,6 +412,7 @@ export default function Requests() {
                     <span className="font-medium mono">{rackMap[r.b_end_rack_id]?.rack_code || "—"}</span>
                     {r.environment && <EnvBadge environment={r.environment} />}
                     <span className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] mono uppercase border border-border bg-muted/30 text-foreground/80"><Cable className="w-3 h-3" />{patchCount(r)} PC</span>
+                    {r.lacp?.length > 1 && <span className="px-1.5 py-0.5 rounded text-[10px] mono uppercase border border-violet-500/30 bg-violet-500/10 text-violet-400">LACP·{r.lacp.length}</span>}
                   </div>
                   <div className="flex items-center gap-2 mt-1 text-[11px] mono text-muted-foreground">
                     <span className="uppercase">{cableTypeLabel(r.cable_type)}</span>

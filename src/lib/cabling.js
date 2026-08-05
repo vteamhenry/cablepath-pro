@@ -477,6 +477,13 @@ export function nextRequestNumber(existing) {
   return `${prefix}${String(count + 1).padStart(4, "0")}`;
 }
 
+export function nextRequestNumbers(existing, n) {
+  const yy = String(new Date().getFullYear()).slice(-2);
+  const prefix = `CR${yy}#`;
+  const count = (existing || []).filter((r) => String(r.request_number || "").startsWith(prefix)).length;
+  return Array.from({ length: n }, (_, i) => `${prefix}${String(count + 1 + i).padStart(4, "0")}`);
+}
+
 export function nextOrderNumber(existing) {
   const year = new Date().getFullYear();
   const count = (existing || []).filter((r) => r.order_number?.includes(`${year}`)).length;

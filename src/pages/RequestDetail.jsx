@@ -64,6 +64,9 @@ export default function RequestDetail() {
   const panelMap = useMemo(() => {
     const m = {}; (data?.panels || []).forEach((p) => (m[p.id] = p)); return m;
   }, [data?.panels]);
+  const reqMap = useMemo(() => {
+    const m = {}; (data?.allRequests || []).forEach((x) => (m[x.id] = x)); return m;
+  }, [data?.allRequests]);
 
   if (isLoading) return <div className="h-8 w-48 bg-muted/40 rounded animate-pulse" />;
 
@@ -365,9 +368,22 @@ export default function RequestDetail() {
       <div className="tech-card rounded-xl p-6">
         <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
           <Meta label="Cable Type"><span className="mono uppercase">{cableTypeLabel(r.cable_type)}</span></Meta>
+          <Meta label="Port Speed"><span className="mono uppercase">{r.port_speed || "—"}</span></Meta>
+          <Meta label="Trunk / Access"><span className="mono uppercase">{r.trunk_access || "—"}</span></Meta>
+          <Meta label="VLAN ID"><span className="mono">{r.vlan_id || "—"}</span></Meta>
           <Meta label="Created"><span className="mono">{new Date(r.created_date).toLocaleDateString()}</span></Meta>
           <Meta label="Status"><StatusBadge status={r.status} /></Meta>
         </div>
+        {r.lacp && r.lacp.length > 1 && (
+          <div className="mt-4 pt-4 border-t border-border">
+            <div className="text-[10px] mono text-muted-foreground uppercase tracking-wider mb-2">LACP Group · {r.lacp.length} ports</div>
+            <div className="flex flex-wrap gap-2">
+              {r.lacp.map((lid) => (
+                <span key={lid} className={`px-2 py-0.5 rounded text-[10px] mono uppercase border ${lid === r.id ? "border-accent/40 bg-accent/10 text-accent" : "border-border bg-muted/30 text-muted-foreground"}`}>{(reqMap[lid] && reqMap[lid].request_number) || lid.slice(0, 8)}</span>
+              ))}
+            </div>
+          </div>
+        )}
         {r.notes && <div className="mt-4 pt-4 border-t border-border text-sm text-muted-foreground">{r.notes}</div>}
       </div>
     </div>
