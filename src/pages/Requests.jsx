@@ -119,6 +119,7 @@ export default function Requests() {
       list = list.filter((r) =>
         r.request_number?.toLowerCase().includes(s) ||
         r.id?.toLowerCase().includes(s) ||
+        r.request_date?.toLowerCase().includes(s) ||
         rackMap[r.a_end_rack_id]?.rack_code?.toLowerCase().includes(s) ||
         rackMap[r.b_end_rack_id]?.rack_code?.toLowerCase().includes(s) ||
         r.a_end_description?.toLowerCase().includes(s) ||
