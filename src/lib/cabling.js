@@ -389,6 +389,42 @@ export function makeLabel(requestNumber, fromPanelCode, fromPort, toPanelCode, t
 
 const pad = (n) => String(n).padStart(2, "0");
 
+/** Parse a "host iface [brand model] (RU)" endpoint description into host + interface */
+export function parseEndpoint(desc) {
+  const toks = String(desc || "").trim().split(/\s+/);
+  if (!toks.length || !toks[0]) return { host: "", iface: "" };
+  const host = toks[0];
+  const iface = toks[1] && !/^[[(]/.test(toks[1]) ? toks[1] : "";
+  return { host, iface };
+}
+
+/**
+ * Build the printable A-End / B-End patch-cord labels from the assigned path.
+ * Each hop contributes a segment "fromPortLabel-toPortLabel"; the A-end label
+ * lists them A→B between the device endpoints, the B-end label reverses both
+ * the segment order and each segment's direction.
+ */
+export function buildPatchLabels({ conns, portById, aEndDescription, bEndDescription, excelA = "", excelB = "" }) {
+  const segs = (conns || []).slice().sort((a, b) => a.sequence - b.sequence).map((c) => {
+    const fp = portById[c.from_port_id], tp = portById[c.to_port_id];
+    return { from: (fp && fp.label) || "", to: (tp && tp.label) || "" };
+  });
+  const complete = segs.length > 0 && segs.every((s) => s.from && s.to);
+  if (!complete) return { a: excelA || "", b: excelB || "" };
+  const { host: hostA, iface: ifA } = parseEndpoint(aEndDescription);
+  const { host: hostB, iface: ifB } = parseEndpoint(bEndDescription);
+  const head = (h, i) => (h ? `${h}: ${i || ""}` : "");
+  const aLines = [];
+  if (head(hostA, ifA)) aLines.push(head(hostA, ifA));
+  for (const s of segs) aLines.push(`${s.from}-${s.to}`);
+  if (head(hostB, ifB)) aLines.push(head(hostB, ifB));
+  const bLines = [];
+  if (head(hostB, ifB)) bLines.push(head(hostB, ifB));
+  for (const s of segs.slice().reverse()) bLines.push(`${s.to}-${s.from}`);
+  if (head(hostA, ifA)) bLines.push(head(hostA, ifA));
+  return { a: aLines.join("\n"), b: bLines.join("\n") };
+}
+
 /** Compute utilization stats for a set of ports */
 export function portUtilization(ports) {
   const total = ports.length;

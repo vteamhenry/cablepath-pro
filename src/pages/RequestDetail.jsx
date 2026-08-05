@@ -2,7 +2,7 @@ import React, { useState, useMemo } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
-import { StatusBadge, PRIORITY_COLORS, designCablingPath, nextOrderNumber, EnvBadge, cableTypeLabel } from "@/lib/cabling";
+import { StatusBadge, PRIORITY_COLORS, designCablingPath, buildPatchLabels, nextOrderNumber, EnvBadge, cableTypeLabel } from "@/lib/cabling";
 import { ArrowLeft, ArrowRight, Wand2, CheckCircle2, User, Calendar, Trash2, Loader2, Route } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -73,6 +73,12 @@ export default function RequestDetail() {
   const aRack = rackMap[r.a_end_rack_id];
   const bRack = rackMap[r.b_end_rack_id];
   const connections = (data?.allConnections || []).filter((c) => c.request_id === id);
+  const sortedConns = [...connections].sort((a, b) => a.sequence - b.sequence);
+  const computedLabels = (!r.a_end_label && !r.b_end_label && sortedConns.length)
+    ? buildPatchLabels({ conns: sortedConns, portById: portMap, aEndDescription: r.a_end_description, bEndDescription: r.b_end_description })
+    : { a: "", b: "" };
+  const aEndLabel = r.a_end_label || computedLabels.a;
+  const bEndLabel = r.b_end_label || computedLabels.b;
 
   const designPath = async (intermediatePanelIds = []) => {
     setDesigning(true);
@@ -328,12 +334,12 @@ export default function RequestDetail() {
       </div>
 
       {/* Patch-cord labels */}
-      {(r.a_end_label || r.b_end_label) && (
+      {(aEndLabel || bEndLabel) && (
         <div className="tech-card rounded-xl p-6">
           <h3 className="text-sm font-semibold mb-4">Patch-Cord Labels</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <LabelBlock title="A-End Label" text={r.a_end_label} />
-            <LabelBlock title="B-End Label" text={r.b_end_label} />
+            <LabelBlock title="A-End Label" text={aEndLabel} />
+            <LabelBlock title="B-End Label" text={bEndLabel} />
           </div>
         </div>
       )}

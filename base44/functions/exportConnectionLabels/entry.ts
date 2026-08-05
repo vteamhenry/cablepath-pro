@@ -1,6 +1,6 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 import * as XLSX from 'npm:xlsx@0.18.5';
-import { listAll } from "../../shared/importUtils.ts";
+import { listAll, listAllStable } from "../../shared/importUtils.ts";
 
 // Exact column headers of the PANDUIT label print workbook (two sheets).
 const MIDDLE_HEADERS = [
@@ -61,6 +61,39 @@ function rackKeyOf(portLabel) {
   return m ? m[1] : String(portLabel || "");
 }
 
+// Parse a "host iface [brand model] (RU)" endpoint description into host + interface.
+function parseEndpoint(desc) {
+  const toks = String(desc || "").trim().split(/\s+/);
+  if (!toks.length || !toks[0]) return { host: "", iface: "" };
+  const host = toks[0];
+  const iface = toks[1] && !/^[[(]/.test(toks[1]) ? toks[1] : "";
+  return { host, iface };
+}
+
+// Build A/B end patch-cord labels from the request's assigned connections when the
+// stored a_end_label / b_end_label are missing (e.g. requests designed via auto-design
+// rather than imported with labels).
+function buildPatchLabels({ conns, portById, aEndDescription, bEndDescription }) {
+  const segs = (conns || []).slice().sort((a, b) => a.sequence - b.sequence).map((c) => {
+    const fp = portById[c.from_port_id], tp = portById[c.to_port_id];
+    return { from: (fp && fp.label) || "", to: (tp && tp.label) || "" };
+  });
+  const complete = segs.length > 0 && segs.every((s) => s.from && s.to);
+  if (!complete) return { a: "", b: "" };
+  const { host: hostA, iface: ifA } = parseEndpoint(aEndDescription);
+  const { host: hostB, iface: ifB } = parseEndpoint(bEndDescription);
+  const head = (h, i) => (h ? `${h}: ${i || ""}` : "");
+  const aLines = [];
+  if (head(hostA, ifA)) aLines.push(head(hostA, ifA));
+  for (const s of segs) aLines.push(`${s.from}-${s.to}`);
+  if (head(hostB, ifB)) aLines.push(head(hostB, ifB));
+  const bLines = [];
+  if (head(hostB, ifB)) bLines.push(head(hostB, ifB));
+  for (const s of segs.slice().reverse()) bLines.push(`${s.to}-${s.from}`);
+  if (head(hostA, ifA)) bLines.push(head(hostA, ifA));
+  return { a: aLines.join("\n"), b: bLines.join("\n") };
+}
+
 export default async function(req) {
   try {
     const base44 = createClientFromRequest(req);
@@ -71,9 +104,11 @@ export default async function(req) {
     const admin = base44.asServiceRole;
     const body = await req.json().catch(() => ({}));
     const idFilter = body.request_ids;
-    const [allRequests, racks] = await Promise.all([
+    const [allRequests, racks, allConns, allPorts] = await Promise.all([
       listAll(admin.entities.CablingRequest),
       listAll(admin.entities.Rack),
+      listAllStable(admin.entities.Connection),
+      listAllStable(admin.entities.Port),
     ]);
     const requests = Array.isArray(idFilter) && idFilter.length
       ? allRequests.filter((r) => idFilter.includes(r.id))
@@ -81,6 +116,10 @@ export default async function(req) {
 
     const rackById = {};
     racks.forEach((r) => { rackById[r.id] = r; });
+    const portById = {};
+    allPorts.forEach((p) => { portById[p.id] = p; });
+    const connsByReq = {};
+    allConns.forEach((c) => { if (c.request_id) (connsByReq[c.request_id] = connsByReq[c.request_id] || []).push(c); });
 
     const middle = [];
     const inter = [];
@@ -91,8 +130,13 @@ export default async function(req) {
       const bRack = (rackById[r.b_end_rack_id] && rackById[r.b_end_rack_id].rack_code) || "";
       const aRU = ruFromDesc(r.a_end_description);
       const bRU = ruFromDesc(r.b_end_description);
-      const aLabel = r.a_end_label || "";
-      const bLabel = r.b_end_label || "";
+      let aLabel = r.a_end_label || "";
+      let bLabel = r.b_end_label || "";
+      if (!aLabel && !bLabel) {
+        const cs = (connsByReq[r.id] || []).slice().sort((x, y) => x.sequence - y.sequence);
+        const built = buildPatchLabels({ conns: cs, portById, aEndDescription: r.a_end_description, bEndDescription: r.b_end_description });
+        aLabel = built.a; bLabel = built.b;
+      }
       const uniq = r.request_number || "";
 
       // MiddlePanel: one row per end, 2 copies of each.
