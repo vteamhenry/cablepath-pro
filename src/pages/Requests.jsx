@@ -11,6 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/components/ui/use-toast";
 import RequestFormDialog from "@/components/RequestFormDialog";
 import ImportRequestsDialog from "@/components/ImportRequestsDialog";
+import PatchCordCountDialog from "@/components/PatchCordCountDialog";
 import ConfirmDialog from "@/components/ConfirmDialog";
 
 const descLabel = (desc) => {
@@ -35,6 +36,7 @@ export default function Requests() {
   const [selected, setSelected] = useState(new Set());
   const [assigning, setAssigning] = useState(false);
   const [approving, setApproving] = useState(false);
+  const [countOpen, setCountOpen] = useState(false);
   const qc = useQueryClient();
 
   const exportRequests = async () => {
@@ -142,13 +144,28 @@ export default function Requests() {
         skip += 200;
         if (skip > 6000) break;
       }
-      return { requests, racks };
+      const conns = [];
+      const cseen = new Set();
+      let cskip = 0;
+      while (true) {
+        const batch = await base44.entities.Connection.list(null, 2000, cskip);
+        for (const c of batch) if (!cseen.has(c.id)) { cseen.add(c.id); conns.push(c); }
+        if (batch.length < 2000) break;
+        cskip += 2000;
+        if (cskip > 20000) break;
+      }
+      const connsByReq = {};
+      conns.forEach((c) => { if (c.request_id) (connsByReq[c.request_id] = connsByReq[c.request_id] || []).push(c); });
+      return { requests, racks, connsByReq };
     },
   });
 
   const rackMap = useMemo(() => {
     const m = {}; (data?.racks || []).forEach((r) => (m[r.id] = r)); return m;
   }, [data?.racks]);
+
+  const connsByReq = data?.connsByReq || {};
+  const patchCount = (r) => (connsByReq[r.id] || []).length;
 
   const filtered = useMemo(() => {
     let list = data?.requests || [];
@@ -263,6 +280,12 @@ export default function Requests() {
         onOpenChange={setImportOpen}
         onSaved={refresh}
       />
+      <PatchCordCountDialog
+        open={countOpen}
+        onOpenChange={setCountOpen}
+        requests={(data?.requests || []).filter((r) => selected.has(r.id))}
+        connsByReq={connsByReq}
+      />
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-3">
@@ -316,6 +339,9 @@ export default function Requests() {
           </label>
           {selected.size > 0 && (
             <>
+              <Button size="sm" variant="outline" onClick={() => setCountOpen(true)}>
+                <Cable className="w-4 h-4 mr-1" /> Count ({selected.size})
+              </Button>
               <Button size="sm" className="bg-accent text-accent-foreground hover:bg-accent/90" onClick={bulkAutoAssign} disabled={assigning}>
                 {assigning ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Wand2 className="w-4 h-4 mr-1" />}
                 Auto-Assign ({selected.size})
@@ -357,6 +383,7 @@ export default function Requests() {
                     <span className="font-medium mono">{rackMap[r.b_end_rack_id]?.rack_code || "—"}</span>
                     {r.environment && <EnvBadge environment={r.environment} />}
                     <span className={`px-1.5 py-0.5 rounded text-[10px] mono uppercase ${PRIORITY_COLORS[r.priority]}`}>{r.priority}</span>
+                    <span className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] mono uppercase border border-border bg-muted/30 text-foreground/80"><Cable className="w-3 h-3" />{patchCount(r)} PC</span>
                   </div>
                   <div className="flex items-center gap-2 mt-1 text-[11px] mono text-muted-foreground">
                     <span className="uppercase">{cableTypeLabel(r.cable_type)}</span>
