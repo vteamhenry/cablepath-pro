@@ -3,8 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
 import { EnvBadge } from "@/lib/cabling";
-import { Plus, Cpu, Trash2, Pencil, Search, Shield, Server, HardDrive, Network } from "lucide-react";
+import { Plus, Cpu, Trash2, Pencil, Search, Shield, Server, HardDrive, Network, Download, Upload } from "lucide-react";
 import DeviceFormDialog from "@/components/DeviceFormDialog";
+import ImportDevicesDialog from "@/components/ImportDevicesDialog";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,6 +39,8 @@ export default function Devices() {
   const [editing, setEditing] = useState(null);
   const [toDelete, setToDelete] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: ["devices-page"],
@@ -120,6 +123,32 @@ export default function Devices() {
     }
   };
 
+  const exportDevices = async () => {
+    setExporting(true);
+    try {
+      const res = await base44.functions.invoke("exportDevices", {});
+      const data = res.data || res;
+      if (data?.error) throw new Error(data.error);
+      const binary = atob(data.file);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = data.filename || "devices.xlsx";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast({ title: "Export ready", description: `${data.count ?? 0} devices exported` });
+    } catch (err) {
+      toast({ title: "Export failed", description: err.message, variant: "destructive" });
+    } finally {
+      setExporting(false);
+    }
+  };
+
   if (isLoading) return <div className="h-8 w-48 bg-muted/40 rounded animate-pulse" />;
 
   return (
@@ -128,9 +157,17 @@ export default function Devices() {
         title="Devices"
         subtitle="Equipment inventory — switches, firewalls, servers & storage"
         action={
-          <Button size="sm" className="bg-accent text-accent-foreground hover:bg-accent/90" onClick={() => { setEditing(null); setFormOpen(true); }}>
-            <Plus className="w-4 h-4 mr-1" /> Add Device
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={exportDevices} disabled={exporting}>
+              <Download className="w-4 h-4 mr-1" /> Export
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="w-4 h-4 mr-1" /> Import
+            </Button>
+            <Button size="sm" className="bg-accent text-accent-foreground hover:bg-accent/90" onClick={() => { setEditing(null); setFormOpen(true); }}>
+              <Plus className="w-4 h-4 mr-1" /> Add Device
+            </Button>
+          </div>
         }
       />
 
@@ -215,6 +252,7 @@ export default function Devices() {
       </div>
 
       <DeviceFormDialog open={formOpen} onOpenChange={(o) => { setFormOpen(o); if (!o) setEditing(null); }} device={editing} racks={data?.racks || []} onSaved={save} />
+      <ImportDevicesDialog open={importOpen} onOpenChange={setImportOpen} onSaved={refresh} />
       <ConfirmDialog open={!!toDelete} onOpenChange={(o) => !o && setToDelete(null)} title="Delete device" description={toDelete ? `Remove ${toDelete.hostname} from the inventory?` : ""} busy={busy} onConfirm={remove} />
     </div>
   );
