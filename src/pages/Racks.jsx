@@ -1,9 +1,10 @@
 import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
-import { portUtilization, StatusBadge, EnvBadge, ENVIRONMENTS, CABLE_TYPES, CableTypeBadge } from "@/lib/cabling";
-import { Plus, Server, ChevronDown, ChevronRight, Trash2, Cable, Layers, FileSpreadsheet, Download } from "lucide-react";
+import { portUtilization, StatusBadge, EnvBadge, ENVIRONMENTS, CABLE_TYPES, CableTypeBadge, parseEndpoint } from "@/lib/cabling";
+import { Plus, Server, ChevronDown, ChevronRight, Trash2, Cable, Cpu, Layers, FileSpreadsheet, Download } from "lucide-react";
 import BulkPortStatusDialog from "@/components/BulkPortStatusDialog";
 import ImportMappingDialog from "@/components/ImportMappingDialog";
 import PortDetailDialog from "@/components/PortDetailDialog";
@@ -21,6 +22,30 @@ const ruSortKey = (ru) => {
   return m ? parseInt(m[0], 10) : -1;
 };
 
+// Collect the interfaces assigned to a device hostname from connection requests.
+const deviceIfaces = (requests, hostname) => {
+  const out = [];
+  for (const req of (requests || [])) {
+    if (req.status === "cancelled") continue;
+    const a = parseEndpoint(req.a_end_description);
+    const b = parseEndpoint(req.b_end_description);
+    if (a.host === hostname) out.push({ req, iface: a.iface, end: "A", other: b });
+    if (b.host === hostname) out.push({ req, iface: b.iface, end: "B", other: a });
+  }
+  return out;
+};
+
+const REQ_STATUS_COLORS = {
+  completed: "bg-emerald-500/15 border-emerald-500/30 text-emerald-300",
+  in_progress: "bg-blue-500/15 border-blue-500/30 text-blue-300",
+  approved: "bg-accent/15 border-accent/30 text-accent",
+  designed: "bg-violet-500/15 border-violet-500/30 text-violet-300",
+  new: "bg-amber-500/15 border-amber-500/30 text-amber-300",
+  waiting_for_port: "bg-muted/40 border-border text-muted-foreground",
+  cancelled: "bg-red-500/15 border-red-500/30 text-red-300",
+};
+const reqStatusColor = (s) => REQ_STATUS_COLORS[s] || "bg-muted/40 border-border text-muted-foreground";
+
 export default function Racks() {
   const [expanded, setExpanded] = useState(null);
   const [addRackOpen, setAddRackOpen] = useState(false);
@@ -32,6 +57,7 @@ export default function Racks() {
   const [envFilter, setEnvFilter] = useState("all");
   const [selectedPort, setSelectedPort] = useState(null);
   const qc = useQueryClient();
+  const navigate = useNavigate();
 
   const { data, isLoading } = useQuery({
     queryKey: ["racks-page"],
@@ -56,13 +82,14 @@ export default function Racks() {
         }
         return out;
       };
-      const [racks, panels, ports, devices] = await Promise.all([
+      const [racks, panels, ports, devices, requests] = await Promise.all([
         fetchAllStable(base44.entities.Rack, 1000),
         fetchAllStable(base44.entities.Panel, 1000),
         fetchAllStable(base44.entities.Port, 2000),
         fetchAllStable(base44.entities.Device, 2000),
+        fetchAllStable(base44.entities.CablingRequest, 2000),
       ]);
-      return { racks, panels, ports, devices };
+      return { racks, panels, ports, devices, requests };
     },
   });
 
@@ -184,7 +211,7 @@ export default function Racks() {
 
   if (isLoading) return <div className="h-8 w-48 bg-muted/40 rounded animate-pulse" />;
 
-  const { racks, panels, ports, devices } = data;
+  const { racks, panels, ports, devices, requests } = data;
   const visibleRacks = (envFilter === "all" ? racks : racks.filter((r) => r.environment === envFilter))
     .slice().sort((a, b) => (a.rack_code || "").localeCompare(b.rack_code || ""));
 
@@ -264,6 +291,11 @@ export default function Racks() {
           const rackPorts = ports.filter((po) => rackPortIds.includes(po.id));
           const util = portUtilization(rackPorts);
           const isOpen = expanded === rack.id;
+          // Mixed list of panels + devices, sorted by U descending.
+          const rackItems = [
+            ...rackPanels.map((p) => ({ kind: "panel", u: ruSortKey(p.u_position), data: p })),
+            ...rackDevices.map((d) => ({ kind: "device", u: ruSortKey(d.ru), data: d })),
+          ].sort((a, b) => b.u - a.u);
           return (
             <div key={rack.id} className="tech-card rounded-xl overflow-hidden">
               <button
@@ -282,7 +314,7 @@ export default function Racks() {
                     <span className="text-sm text-muted-foreground">{rack.row}{rack.position ? `-${rack.position}` : ""}</span>
                   </div>
                   <div className="text-[11px] mono text-muted-foreground mt-0.5 flex items-center gap-2 flex-wrap">
-                    <span>{rackPanels.length} panels · {rackPorts.length} ports</span>
+                    <span>{rackPanels.length} panels · {rackDevices.length} devices · {rackPorts.length} ports</span>
                     <span className="text-border">·</span>
                     <span className="truncate">{[rack.data_center, rack.data_hall, rack.cage].filter(Boolean).join(" / ") || rack.location}</span>
                   </div>
@@ -295,47 +327,48 @@ export default function Racks() {
 
               {isOpen && (
                 <div className="border-t border-border px-5 py-4 space-y-3 bg-muted/10">
-                  {rackDevices.length > 0 && (
-                    <div className="rounded-lg border border-border bg-card/50 overflow-hidden">
-                      <div className="flex items-center gap-3 px-4 py-2.5 border-b border-border">
-                        <Server className="w-3.5 h-3.5 text-muted-foreground" />
-                        <span className="mono text-sm font-medium">Devices</span>
-                        <span className="text-[11px] mono text-muted-foreground">{rackDevices.length} installed</span>
-                      </div>
-                      <div className="divide-y divide-border/60">
-                        {rackDevices.map((d) => (
-                          <div key={d.id} className="flex items-center gap-3 px-4 py-2 text-sm">
-                            <span className="mono font-medium">{d.hostname}</span>
-                            <span className="text-[11px] mono uppercase tracking-wider text-muted-foreground">{d.device_type}</span>
-                            {d.ru && <span className="text-[11px] mono text-muted-foreground">U {d.ru}</span>}
-                            <span className="text-xs text-muted-foreground truncate">{[d.brand, d.model].filter(Boolean).join(" ")}</span>
+                  {rackItems.length ? rackItems.map((item) => {
+                    if (item.kind === "panel") {
+                      const panel = item.data;
+                      const panelPorts = ports.filter((p) => p.panel_id === panel.id).sort((a, b) => a.port_number - b.port_number);
+                      const putil = portUtilization(panelPorts);
+                      return (
+                        <div key={panel.id} className="rounded-lg border border-border bg-card/50 overflow-hidden">
+                          <div className="flex items-center gap-3 px-4 py-2.5 border-b border-border">
+                            <Cable className="w-3.5 h-3.5 text-muted-foreground" />
+                            <span className="mono text-sm font-medium">{panel.panel_code}</span>
+                            {panel.u_position && <span className="text-[10px] mono uppercase px-1.5 py-0.5 rounded bg-muted/40 border border-border text-muted-foreground">U {panel.u_position}</span>}
+                            <span className="text-xs text-muted-foreground">{panel.name}</span>
+                            <CableTypeBadge type={panel.type} />
+                            <span className={`text-[10px] mono uppercase px-1.5 py-0.5 rounded ${panel.side === "rear" ? "bg-violet-500/15 text-violet-300 border border-violet-500/25" : "bg-sky-500/15 text-sky-300 border border-sky-500/25"}`}>{panel.side || "front"}</span>
+                            <div className="flex-1" />
+                            <span className="text-[11px] mono text-muted-foreground">{putil.available}/{putil.total} free</span>
+                            <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-red-400" onClick={() => deletePanel(panel)}>
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </Button>
                           </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  {rackPanels.length ? rackPanels.map((panel) => {
-                    const panelPorts = ports.filter((p) => p.panel_id === panel.id).sort((a, b) => a.port_number - b.port_number);
-                    const putil = portUtilization(panelPorts);
-                    return (
-                      <div key={panel.id} className="rounded-lg border border-border bg-card/50 overflow-hidden">
-                        <div className="flex items-center gap-3 px-4 py-2.5 border-b border-border">
-                          <Cable className="w-3.5 h-3.5 text-muted-foreground" />
-                          <span className="mono text-sm font-medium">{panel.panel_code}</span>
-                          <span className="text-xs text-muted-foreground">{panel.name}</span>
-                          <CableTypeBadge type={panel.type} />
-                          <span className={`text-[10px] mono uppercase px-1.5 py-0.5 rounded ${panel.side === "rear" ? "bg-violet-500/15 text-violet-300 border border-violet-500/25" : "bg-sky-500/15 text-sky-300 border border-sky-500/25"}`}>{panel.side || "front"}</span>
-                          <div className="flex-1" />
-                          <span className="text-[11px] mono text-muted-foreground">{putil.available}/{putil.total} free</span>
-                          <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-red-400" onClick={() => deletePanel(panel)}>
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </Button>
+                          <PortGrid ports={panelPorts} onPortClick={setSelectedPort} />
                         </div>
-                        <PortGrid ports={panelPorts} onPortClick={setSelectedPort} />
+                      );
+                    }
+                    const d = item.data;
+                    const ifaces = deviceIfaces(requests, d.hostname);
+                    return (
+                      <div key={d.id} className="rounded-lg border border-border bg-card/50 overflow-hidden">
+                        <div className="flex items-center gap-3 px-4 py-2.5 border-b border-border">
+                          <Cpu className="w-3.5 h-3.5 text-muted-foreground" />
+                          <span className="mono text-sm font-medium">{d.hostname}</span>
+                          <span className="text-[10px] mono uppercase px-1.5 py-0.5 rounded bg-muted/40 border border-border text-muted-foreground">{d.device_type}</span>
+                          {d.ru && <span className="text-[10px] mono uppercase px-1.5 py-0.5 rounded bg-muted/40 border border-border text-muted-foreground">U {d.ru}</span>}
+                          <span className="text-xs text-muted-foreground truncate">{[d.brand, d.model].filter(Boolean).join(" ")}</span>
+                          <div className="flex-1" />
+                          <span className="text-[11px] mono text-muted-foreground">{ifaces.length} interface(s)</span>
+                        </div>
+                        <DeviceInterfaceGrid ifaces={ifaces} onPick={(it) => navigate(`/requests/${it.req.id}`)} />
                       </div>
                     );
                   }) : (
-                    <p className="text-sm text-muted-foreground px-4 py-3">No panels in this rack.</p>
+                    <p className="text-sm text-muted-foreground px-4 py-3">No panels or devices in this rack.</p>
                   )}
 
                   <AddPanelForm rack={rack} onSubmit={(e) => createPanel(e, rack.id)} open={addPanelFor === rack.id} setOpen={(o) => setAddPanelFor(o ? rack.id : null)} />
@@ -407,6 +440,27 @@ function PortGrid({ ports, onPortClick }) {
           }`}
         >
           {String(p.port_number).padStart(2, "0")}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function DeviceInterfaceGrid({ ifaces, onPick }) {
+  if (!ifaces || !ifaces.length) {
+    return <div className="px-4 py-3 text-sm text-muted-foreground">No interfaces assigned via connection requests.</div>;
+  }
+  return (
+    <div className="p-3 flex flex-wrap gap-1.5">
+      {ifaces.map((it, i) => (
+        <button
+          key={(it.req && it.req.id) || i}
+          type="button"
+          onClick={() => onPick(it)}
+          title={`${it.req?.request_number || ""} (${it.end}-End) → ${it.other?.host || ""} ${it.other?.iface || ""} · ${it.req?.status || ""}`}
+          className={`px-2 py-1 rounded text-[11px] mono border cursor-pointer hover:ring-1 hover:ring-accent/60 transition ${reqStatusColor(it.req?.status)}`}
+        >
+          {it.iface || "—"}
         </button>
       ))}
     </div>

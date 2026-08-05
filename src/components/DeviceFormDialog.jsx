@@ -21,7 +21,7 @@ const parseRu = (ru) => {
   const set = new Set();
   if (!ru) return set;
   String(ru).split(",").forEach((part) => {
-    part = part.trim();
+    part = part.trim().replace(/^[Uu]\s*/i, "");
     const m = part.match(/^(\d+)\s*-\s*(\d+)$/);
     if (m) {
       const a = +m[1], b = +m[2];
