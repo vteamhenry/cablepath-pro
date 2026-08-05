@@ -4,9 +4,10 @@ import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
 import { StatusBadge, PRIORITY_COLORS, EnvBadge, ENVIRONMENTS, cableTypeLabel } from "@/lib/cabling";
-import { Plus, Search, ArrowRight, Cable, Pencil, Trash2, Upload, Download, Tag } from "lucide-react";
+import { Plus, Search, ArrowRight, Cable, Pencil, Trash2, Upload, Download, Tag, Wand2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/components/ui/use-toast";
 import RequestFormDialog from "@/components/RequestFormDialog";
 import ImportRequestsDialog from "@/components/ImportRequestsDialog";
@@ -31,6 +32,8 @@ export default function Requests() {
   const [envFilter, setEnvFilter] = useState("all");
   const [exporting, setExporting] = useState(false);
   const [exportingLabels, setExportingLabels] = useState(false);
+  const [selected, setSelected] = useState(new Set());
+  const [assigning, setAssigning] = useState(false);
   const qc = useQueryClient();
 
   const exportRequests = async () => {
@@ -82,6 +85,24 @@ export default function Requests() {
       toast({ title: "Export failed", description: err.message, variant: "destructive" });
     } finally {
       setExportingLabels(false);
+    }
+  };
+
+  const bulkAutoAssign = async () => {
+    const ids = [...selected];
+    if (!ids.length) return;
+    setAssigning(true);
+    try {
+      const res = await base44.functions.invoke("bulkAutoAssign", { request_ids: ids });
+      const data = res.data || res;
+      if (data?.error) throw new Error(data.error);
+      toast({ title: "Bulk auto-assign complete", description: `${data.designed ?? 0} designed · ${data.failed ?? 0} failed · ${data.skipped ?? 0} skipped` });
+      setSelected(new Set());
+      refresh();
+    } catch (err) {
+      toast({ title: "Auto-assign failed", description: err.message, variant: "destructive" });
+    } finally {
+      setAssigning(false);
     }
   };
 
@@ -258,6 +279,26 @@ export default function Requests() {
             </button>
           ))}
         </div>
+        <div className="flex items-center gap-3 ml-auto">
+          <label className="flex items-center gap-2 text-xs mono uppercase tracking-wider text-muted-foreground cursor-pointer select-none">
+            <Checkbox
+              checked={filtered.length > 0 && filtered.every((r) => selected.has(r.id))}
+              onCheckedChange={(v) => {
+                const next = new Set(selected);
+                if (v) filtered.forEach((r) => next.add(r.id));
+                else filtered.forEach((r) => next.delete(r.id));
+                setSelected(next);
+              }}
+            />
+            Select all
+          </label>
+          {selected.size > 0 && (
+            <Button size="sm" className="bg-accent text-accent-foreground hover:bg-accent/90" onClick={bulkAutoAssign} disabled={assigning}>
+              {assigning ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Wand2 className="w-4 h-4 mr-1" />}
+              Auto-Assign ({selected.size})
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* List */}
@@ -266,6 +307,16 @@ export default function Requests() {
           <Link key={r.id} to={`/requests/${r.id}`} className="block">
             <div className="tech-card rounded-xl p-4 hover:border-accent/30 transition-colors group">
               <div className="flex items-center gap-4">
+                <div onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
+                  <Checkbox
+                    checked={selected.has(r.id)}
+                    onCheckedChange={(v) => {
+                      const next = new Set(selected);
+                      if (v) next.add(r.id); else next.delete(r.id);
+                      setSelected(next);
+                    }}
+                  />
+                </div>
                 <div className="mono text-xs text-muted-foreground w-28">{r.request_number}</div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
