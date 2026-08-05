@@ -1,0 +1,78 @@
+{
+  "name": "Device",
+  "type": "object",
+  "properties": {
+    "hostname": {
+      "type": "string",
+      "title": "Hostname",
+      "description": "Device hostname / identifier"
+    },
+    "device_type": {
+      "type": "string",
+      "title": "Device Type",
+      "enum": [
+        "switch",
+        "firewall",
+        "server",
+        "storage"
+      ],
+      "default": "switch",
+      "description": "switch / firewall / server / storage"
+    },
+    "environment": {
+      "type": "string",
+      "title": "Environment",
+      "enum": [
+        "PRD",
+        "UAT",
+        "DR"
+      ],
+      "default": "PRD",
+      "description": "Which environment this device belongs to"
+    },
+    "rack_id": {
+      "type": "string",
+      "title": "Rack",
+      "entity": "Rack",
+      "format": "uuid",
+      "description": "Rack the device is installed in"
+    },
+    "ru": {
+      "type": "string",
+      "title": "Rack Unit (U)",
+      "description": "Rack unit position(s), e.g. 40-42"
+    },
+    "brand": {
+      "type": "string",
+      "title": "Brand",
+      "description": "Manufacturer / vendor, e.g. Cisco, Dell, NetApp"
+    },
+    "model": {
+      "type": "string",
+      "title": "Model"
+    },
+    "serial_number": {
+      "type": "string",
+      "title": "Serial Number",
+      "description": "S/N of the device"
+    },
+    "cable_side": {
+      "type": "string",
+      "title": "Cable Side",
+      "enum": [
+        "front",
+        "rear"
+      ],
+      "default": "front",
+      "description": "Whether the device is cabled from the front or rear of the rack"
+    },
+    "notes": {
+      "type": "string",
+      "title": "Notes"
+    }
+  },
+  "required": [
+    "hostname",
+    "device_type"
+  ]
+}

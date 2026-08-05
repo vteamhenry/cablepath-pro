@@ -16,6 +16,7 @@ import RequestDetail from '@/pages/RequestDetail';
 import WorkOrders from '@/pages/WorkOrders';
 import Capacity from '@/pages/Capacity';
 import Inventory from '@/pages/Inventory';
+import Devices from '@/pages/Devices';
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, navigateToLogin } = useAuth();
@@ -48,6 +49,7 @@ const AuthenticatedApp = () => {
           <Route path="/work-orders" element={<WorkOrders />} />
           <Route path="/capacity" element={<Capacity />} />
           <Route path="/inventory" element={<Inventory />} />
+          <Route path="/devices" element={<Devices />} />
         </Route>
       </Route>
       <Route path="*" element={<PageNotFound />} />
