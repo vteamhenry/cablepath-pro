@@ -56,6 +56,11 @@
       "default": "mm_fiber",
       "description": "MM Fiber (multimode), SM Fiber (single mode), or C6A Copper"
     },
+    "utp_colour": {
+      "type": "string",
+      "title": "UTP Colour",
+      "description": "UTP cable colour (for copper runs), captured from the import spreadsheet"
+    },
     "priority": {
       "type": "string",
       "title": "Priority",

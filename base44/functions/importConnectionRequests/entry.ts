@@ -49,6 +49,7 @@ function extractFields(row) {
     }
     else if (nk === "a end label") f.aEndLabel = v;
     else if (nk === "b end label") f.bEndLabel = v;
+    else if (nk === "utp colour" || nk === "utp color" || nk === "utp cable colour" || nk === "utp cable color") f.utpColour = v;
   }
   return f;
 }
@@ -223,7 +224,7 @@ export default async function(req) {
         rackA: aCode, ruA: f.ruA || "",
         brandA: f.brandA || "", modelA: f.modelA || "",
         hostA: f.hostA || "", ifA: f.ifA || "",
-        cableA: f.cableA || "", connA: f.connA || "", speed: f.speed || "",
+        cableA: f.cableA || "", connA: f.connA || "", speed: f.speed || "", utpColour: f.utpColour || "",
         rackB: bCode, ruB: f.ruB || "",
         hostB: f.hostB || "", ifB: f.ifB || "",
         panelConns: hops,
@@ -247,6 +248,7 @@ export default async function(req) {
         b_end_rack_id: bId,
         b_end_description: bDesc,
         cable_type: cableType,
+        utp_colour: String(f.utpColour || ""),
         priority: "medium",
         status: hasPath ? "designed" : "new",
         notes: noteParts.join(" · "),

@@ -101,7 +101,7 @@ export default async function(req) {
         if (!label) continue;
         const rack = end === "A" ? aRack : bRack;
         const ru = end === "A" ? aRU : bRU;
-        const row = [uniq, rack, ru, type, "", label, end, ""];
+        const row = [uniq, rack, ru, type, String(r.utp_colour || ""), label, end, ""];
         middle.push(row, row.slice());
       }
 
@@ -114,7 +114,7 @@ export default async function(req) {
         const nxt = splitHop(hops[i + 1]);
         if (!cur || !nxt) continue;
         if (rackKeyOf(cur.to) && rackKeyOf(cur.to) === rackKeyOf(nxt.from)) {
-          inter.push([uniq, "", cur.to, nxt.from, 2, ""]);
+          inter.push([uniq, String(r.utp_colour || ""), cur.to, nxt.from, 2, ""]);
         }
       }
     }
