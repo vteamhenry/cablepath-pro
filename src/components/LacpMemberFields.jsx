@@ -19,6 +19,18 @@ export default function LacpMemberFields({ index, member, onChange, sortedRacks,
 
   const set = (key, val) => onChange({ ...member, [key]: val });
 
+  // When a hostname is chosen, auto-fill that end's rack from the device record.
+  const pickHost = (side, hostname) => {
+    const hostKey = side === "a" ? "a_end_hostname" : "b_end_hostname";
+    const rackKey = side === "a" ? "a_end_rack_id" : "b_end_rack_id";
+    const dev = devices.find((d) => d.hostname === hostname);
+    if (dev) {
+      onChange({ ...member, [hostKey]: hostname, [rackKey]: dev.rack_id || "" });
+    } else {
+      onChange({ ...member, [hostKey]: hostname });
+    }
+  };
+
   return (
     <div className="rounded-lg border border-border bg-muted/10 p-3 space-y-3">
       <div className="text-[11px] mono text-muted-foreground uppercase tracking-wider">LACP Member {index + 1}</div>
@@ -31,7 +43,7 @@ export default function LacpMemberFields({ index, member, onChange, sortedRacks,
               {sortedRacks.map((r) => <option key={r.id} value={r.id}>[{r.environment}] {r.rack_code}</option>)}
             </select>
           </div>
-          <HostnamePicker label="A-End Hostname" devices={aDevices} value={member.a_end_hostname || ""} onChange={(v) => set("a_end_hostname", v)} placeholder="Search device…" />
+          <HostnamePicker label="A-End Hostname" devices={aDevices} value={member.a_end_hostname || ""} onChange={(v) => pickHost("a", v)} placeholder="Search device…" />
           <div className="space-y-1.5">
             <Label className="text-[10px] mono text-muted-foreground uppercase">A-End Interface</Label>
             <Input value={member.a_end_interface || ""} onChange={(e) => set("a_end_interface", e.target.value)} className="mono" placeholder="10MGT#1" />
@@ -45,7 +57,7 @@ export default function LacpMemberFields({ index, member, onChange, sortedRacks,
               {sortedRacks.map((r) => <option key={r.id} value={r.id}>[{r.environment}] {r.rack_code}</option>)}
             </select>
           </div>
-          <HostnamePicker label="B-End Hostname" devices={bDevices} value={member.b_end_hostname || ""} onChange={(v) => set("b_end_hostname", v)} placeholder="Search device…" />
+          <HostnamePicker label="B-End Hostname" devices={bDevices} value={member.b_end_hostname || ""} onChange={(v) => pickHost("b", v)} placeholder="Search device…" />
           <div className="space-y-1.5">
             <Label className="text-[10px] mono text-muted-foreground uppercase">B-End Interface</Label>
             <Input value={member.b_end_interface || ""} onChange={(e) => set("b_end_interface", e.target.value)} className="mono" placeholder="XGE1/0/17" />

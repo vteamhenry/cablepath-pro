@@ -112,6 +112,19 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
     setForm((f) => ({ ...f, [key]: rackId, environment: rack?.environment || f.environment }));
   };
 
+  // When a hostname is chosen, auto-fill that end's rack from the device record.
+  const pickHostname = (end, hostname) => {
+    const dev = devices.find((d) => d.hostname === hostname);
+    const hostKey = end === "a" ? "a_end_hostname" : "b_end_hostname";
+    const rackKey = end === "a" ? "a_end_rack_id" : "b_end_rack_id";
+    if (dev) {
+      const rack = racks.find((r) => r.id === dev.rack_id);
+      setForm((f) => ({ ...f, [hostKey]: hostname, [rackKey]: dev.rack_id || "", environment: rack?.environment || f.environment }));
+    } else {
+      setForm((f) => ({ ...f, [hostKey]: hostname }));
+    }
+  };
+
   const submit = async (e) => {
     e.preventDefault();
     const isSan = form.category === "san";
@@ -247,7 +260,7 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
                 label="A-End Hostname"
                 devices={aDevices}
                 value={form.a_end_hostname}
-                onChange={(v) => setForm({ ...form, a_end_hostname: v })}
+                onChange={(v) => pickHostname("a", v)}
                 placeholder="Search device hostname…"
               />
               <div className="grid grid-cols-2 gap-3">
@@ -258,7 +271,7 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
                 label="B-End Hostname"
                 devices={bDevices}
                 value={form.b_end_hostname}
-                onChange={(v) => setForm({ ...form, b_end_hostname: v })}
+                onChange={(v) => pickHostname("b", v)}
                 placeholder="Search device hostname…"
               />
             </>
