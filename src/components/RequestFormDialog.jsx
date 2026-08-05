@@ -21,10 +21,12 @@ const splitDesc = (d) => {
 
 const EMPTY = {
   environment: "PRD",
+  category: "network",
   a_end_rack_id: "",
   b_end_rack_id: "",
   a_end_hostname: "",
   a_end_interface: "",
+  a_end_interfaces: [],
   b_end_hostname: "",
   b_end_interface: "",
   cable_type: "mm_fiber",
@@ -44,6 +46,7 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
     setForm({
       ...EMPTY,
       environment: initial?.environment || "PRD",
+      category: initial?.category || "network",
       a_end_rack_id: initial?.a_end_rack_id || "",
       b_end_rack_id: initial?.b_end_rack_id || "",
       a_end_hostname: splitDesc(initial?.a_end_description).host,
@@ -110,38 +113,42 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
     e.preventDefault();
     if (!form.a_end_rack_id) { toast({ title: "Select an A-end rack", variant: "destructive" }); return; }
     try {
+      const isSan = form.category === "san";
+      const aDesc = (iface) => [form.a_end_hostname, iface].filter(Boolean).join(" ").trim();
+      const bDesc = [form.b_end_hostname, form.b_end_interface].filter(Boolean).join(" ").trim();
       const base = {
         environment: form.environment || "PRD",
+        category: form.category || "network",
         a_end_rack_id: form.a_end_rack_id,
-        a_end_description: [form.a_end_hostname, form.a_end_interface].filter(Boolean).join(" ").trim(),
         b_end_rack_id: form.b_end_rack_id || "",
-        b_end_description: [form.b_end_hostname, form.b_end_interface].filter(Boolean).join(" ").trim(),
+        b_end_description: bDesc,
         cable_type: form.cable_type || "mm_fiber",
-        port_speed: form.port_speed || "",
-        trunk_access: form.trunk_access || "na",
-        vlan_id: form.vlan_id || "",
+        port_speed: isSan ? "" : (form.port_speed || ""),
+        trunk_access: isSan ? "na" : (form.trunk_access || "na"),
+        vlan_id: isSan ? "" : (form.vlan_id || ""),
         notes: form.notes || "",
       };
       const hasB = !!form.b_end_rack_id;
       const initialStatus = hasB ? "new" : "waiting_for_port";
       if (isEdit) {
-        const patch = { ...base };
+        const patch = { ...base, a_end_description: aDesc(form.a_end_interface) };
         // A previously-waiting request advances to "new" once a B-end rack is assigned.
         if (initial?.status === "waiting_for_port" && hasB) patch.status = "new";
         await base44.entities.CablingRequest.update(initial.id, patch);
         toast({ title: "Request updated" });
-      } else if (form.lacp_required && Number(form.lacp_count) > 1 && hasB) {
+      } else if (!isSan && form.lacp_required && Number(form.lacp_count) > 1 && hasB) {
         const n = Math.min(Math.max(Number(form.lacp_count), 2), 50);
+        const ifaces = Array.from({ length: n }, (_, i) => (form.a_end_interfaces || [])[i] || "");
         const numbers = nextRequestNumbers(existing || [], n);
         const created = await base44.entities.CablingRequest.bulkCreate(
-          numbers.map((num) => ({ ...base, request_number: num, status: initialStatus }))
+          numbers.map((num, i) => ({ ...base, request_number: num, status: initialStatus, a_end_description: aDesc(ifaces[i]) }))
         );
         const ids = created.map((c) => c.id);
         await base44.entities.CablingRequest.bulkUpdate(created.map((c) => ({ id: c.id, lacp: ids })));
         toast({ title: "LACP bundle created", description: `${n} requests · ${numbers[0]} … ${numbers[n - 1]}` });
       } else {
         const number = nextRequestNumber(existing || []);
-        await base44.entities.CablingRequest.create({ ...base, request_number: number, status: initialStatus });
+        await base44.entities.CablingRequest.create({ ...base, request_number: number, status: initialStatus, a_end_description: aDesc(form.a_end_interface) });
         toast({ title: "Request created", description: hasB ? number : `${number} · waiting for port assignment` });
       }
       onOpenChange(false);
@@ -165,6 +172,16 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
               className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono"
             >
               {ENVIRONMENTS.map((e) => <option key={e} value={e}>{e}</option>)}
+            </select>
+          </Field>
+          <Field label="Connection Type">
+            <select
+              value={form.category}
+              onChange={(e) => setForm({ ...form, category: e.target.value })}
+              className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono"
+            >
+              <option value="network">NETWORK</option>
+              <option value="san">SAN</option>
             </select>
           </Field>
           <div className="grid grid-cols-2 gap-3">
@@ -217,32 +234,59 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
               {CABLE_TYPES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
             </select>
           </Field>
-          <div className="grid grid-cols-3 gap-3">
-            <Field label="Port Speed"><Input value={form.port_speed} onChange={(e) => setForm({ ...form, port_speed: e.target.value })} className="mono" placeholder="10G" /></Field>
-            <Field label="Trunk / Access">
-              <select value={form.trunk_access} onChange={(e) => setForm({ ...form, trunk_access: e.target.value })} className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono">
-                <option value="na">N/A</option>
-                <option value="trunk">Trunk</option>
-                <option value="access">Access</option>
-              </select>
-            </Field>
-            <Field label="VLAN ID"><Input value={form.vlan_id} onChange={(e) => setForm({ ...form, vlan_id: e.target.value })} className="mono" placeholder="100" /></Field>
-          </div>
-          {!isEdit && (
-            <div className="rounded-lg border border-border bg-muted/20 p-3 space-y-3">
-              <label className="flex items-center gap-2 text-xs mono uppercase tracking-wider cursor-pointer">
-                <Checkbox checked={form.lacp_required} onCheckedChange={(v) => setForm({ ...form, lacp_required: !!v })} />
-                Require LACP
-              </label>
-              {form.lacp_required && (
-                <Field label="Number of ports in LACP">
-                  <Input type="number" min={2} max={50} value={form.lacp_count} onChange={(e) => setForm({ ...form, lacp_count: e.target.value })} className="mono" />
+          {form.category === "network" && (
+            <>
+              <div className="grid grid-cols-3 gap-3">
+                <Field label="Port Speed"><Input value={form.port_speed} onChange={(e) => setForm({ ...form, port_speed: e.target.value })} className="mono" placeholder="10G" /></Field>
+                <Field label="Trunk / Access">
+                  <select value={form.trunk_access} onChange={(e) => setForm({ ...form, trunk_access: e.target.value })} className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono">
+                    <option value="na">N/A</option>
+                    <option value="trunk">Trunk</option>
+                    <option value="access">Access</option>
+                  </select>
                 </Field>
+                <Field label="VLAN ID"><Input value={form.vlan_id} onChange={(e) => setForm({ ...form, vlan_id: e.target.value })} className="mono" placeholder="100" /></Field>
+              </div>
+              {!isEdit && (
+                <div className="rounded-lg border border-border bg-muted/20 p-3 space-y-3">
+                  <label className="flex items-center gap-2 text-xs mono uppercase tracking-wider cursor-pointer">
+                    <Checkbox checked={form.lacp_required} onCheckedChange={(v) => {
+                      const on = !!v;
+                      const n = Math.min(Math.max(Number(form.lacp_count) || 2, 2), 50);
+                      setForm({ ...form, lacp_required: on, a_end_interfaces: on ? Array.from({ length: n }, (_, i) => (form.a_end_interfaces || [])[i] || "") : [] });
+                    }} />
+                    Require LACP
+                  </label>
+                  {form.lacp_required && (
+                    <Field label="Number of ports in LACP">
+                      <Input type="number" min={2} max={50} value={form.lacp_count} onChange={(e) => {
+                        const n = Math.min(Math.max(Number(e.target.value) || 2, 2), 50);
+                        setForm({ ...form, lacp_count: n, a_end_interfaces: Array.from({ length: n }, (_, i) => (form.a_end_interfaces || [])[i] || "") });
+                      }} className="mono" />
+                    </Field>
+                  )}
+                  {form.lacp_required && Number(form.lacp_count) > 1 && (
+                    <div className="space-y-2 pt-2 border-t border-border">
+                      <div className="text-[11px] mono text-muted-foreground uppercase tracking-wider">A-End Interfaces ({Number(form.lacp_count)} members)</div>
+                      {Array.from({ length: Math.min(Number(form.lacp_count), 50) }).map((_, i) => (
+                        <Field key={i} label={`A-End Interface ${i + 1}`}>
+                          <Input
+                            value={(form.a_end_interfaces || [])[i] || ""}
+                            onChange={(e) => {
+                              const arr = [...(form.a_end_interfaces || [])];
+                              arr[i] = e.target.value;
+                              setForm({ ...form, a_end_interfaces: arr });
+                            }}
+                            className="mono"
+                            placeholder={`10MGT#${i + 1}`}
+                          />
+                        </Field>
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
-              {form.lacp_required && Number(form.lacp_count) > 1 && (
-                <p className="text-[11px] mono text-muted-foreground">{Number(form.lacp_count)} connection requests will be created with the same port speed, trunk/access and VLAN, linked as one LACP group.</p>
-              )}
-            </div>
+            </>
           )}
           <Field label="Notes"><Input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Special requirements…" /></Field>
           <DialogFooter>

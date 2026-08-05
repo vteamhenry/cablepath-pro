@@ -23,6 +23,16 @@
       ],
       "description": "Which environment this cabling request belongs to"
     },
+    "category": {
+      "type": "string",
+      "title": "Connection Type",
+      "enum": [
+        "network",
+        "san"
+      ],
+      "default": "network",
+      "description": "NETWORK (Ethernet: speed/trunk/VLAN/LACP) or SAN (storage: none of those)"
+    },
     "a_end_rack_id": {
       "type": "string",
       "title": "A-End Rack",
@@ -65,7 +75,7 @@
     "port_speed": {
       "type": "string",
       "title": "Port Speed",
-      "description": "e.g. 1G, 10G, 25G"
+      "description": "e.g. 1G, 10G, 25G (NETWORK only)"
     },
     "trunk_access": {
       "type": "string",
@@ -79,7 +89,8 @@
     },
     "vlan_id": {
       "type": "string",
-      "title": "VLAN ID"
+      "title": "VLAN ID",
+      "description": "NETWORK only"
     },
     "lacp": {
       "type": "array",
