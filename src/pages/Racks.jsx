@@ -1,5 +1,4 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
@@ -56,8 +55,8 @@ export default function Racks() {
   const [exporting, setExporting] = useState(false);
   const [envFilter, setEnvFilter] = useState("all");
   const [selectedPort, setSelectedPort] = useState(null);
+  const [selectedIface, setSelectedIface] = useState(null);
   const qc = useQueryClient();
-  const navigate = useNavigate();
 
   const { data, isLoading } = useQuery({
     queryKey: ["racks-page"],
@@ -364,7 +363,7 @@ export default function Racks() {
                           <div className="flex-1" />
                           <span className="text-[11px] mono text-muted-foreground">{ifaces.length} interface(s)</span>
                         </div>
-                        <DeviceInterfaceGrid ifaces={ifaces} onPick={(it) => navigate(`/requests/${it.req.id}`)} />
+                        <DeviceInterfaceGrid ifaces={ifaces} onPick={setSelectedIface} />
                       </div>
                     );
                   }) : (
@@ -419,6 +418,32 @@ export default function Racks() {
         ports={ports}
         onClose={() => setSelectedPort(null)}
       />
+
+      <Dialog open={!!selectedIface} onOpenChange={(o) => !o && setSelectedIface(null)}>
+        <DialogContent className="bg-card border-border">
+          <DialogHeader>
+            <DialogTitle>Device Interface</DialogTitle>
+          </DialogHeader>
+          {selectedIface && (
+            <div className="space-y-3 text-sm">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Connection ID</span>
+                <span className="mono">{selectedIface.req?.request_number || "—"}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">End</span>
+                <span className="mono">{selectedIface.end}-End</span>
+              </div>
+              <div className="rounded-lg border border-border bg-muted/20 p-3">
+                <div className="text-[11px] mono text-muted-foreground uppercase tracking-wider mb-1">{selectedIface.end}-End Label</div>
+                <pre className="mono text-xs whitespace-pre-wrap text-foreground">
+                  {(selectedIface.end === "A" ? selectedIface.req?.a_end_label : selectedIface.req?.b_end_label) || "No label generated yet"}
+                </pre>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
