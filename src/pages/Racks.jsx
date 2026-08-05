@@ -475,9 +475,13 @@ function DeviceInterfaceGrid({ ifaces, onPick }) {
   if (!ifaces || !ifaces.length) {
     return <div className="px-4 py-3 text-sm text-muted-foreground">No interfaces assigned via connection requests.</div>;
   }
+  const sorted = [...ifaces].sort((a, b) => {
+    if (a.end !== b.end) return a.end === "A" ? -1 : 1;
+    return (a.iface || "").localeCompare(b.iface || "", undefined, { numeric: true, sensitivity: "base" });
+  });
   return (
     <div className="p-3 flex flex-wrap gap-1.5">
-      {ifaces.map((it, i) => (
+      {sorted.map((it, i) => (
         <button
           key={(it.req && it.req.id) || i}
           type="button"
