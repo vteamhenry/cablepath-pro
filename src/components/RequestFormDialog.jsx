@@ -9,6 +9,13 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/use-toast";
 
+const splitDesc = (d) => {
+  const toks = String(d || "").trim().split(/\s+/);
+  const host = toks[0] || "";
+  const port = toks[1] && !/^[[(]/.test(toks[1]) ? toks[1] : "";
+  return { host, port };
+};
+
 export default function RequestFormDialog({ open, onOpenChange, racks, existing, initial, onSaved }) {
   const isEdit = !!initial;
 
@@ -22,9 +29,9 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
       const payload = {
         environment: fd.get("environment") || "PRD",
         a_end_rack_id: a,
-        a_end_description: fd.get("a_end_description") || "",
+        a_end_description: [fd.get("a_end_hostname"), fd.get("a_end_interface")].filter(Boolean).join(" ").trim(),
         b_end_rack_id: b,
-        b_end_description: fd.get("b_end_description") || "",
+        b_end_description: [fd.get("b_end_hostname"), fd.get("b_end_interface")].filter(Boolean).join(" ").trim(),
         cable_type: fd.get("cable_type") || "mm_fiber",
         priority: fd.get("priority") || "medium",
         notes: fd.get("notes") || "",
@@ -70,8 +77,14 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
               </select>
             </Field>
           </div>
-          <Field label="A-End Description"><Input name="a_end_description" defaultValue={initial?.a_end_description} placeholder="Switch port Gi1/0/1" /></Field>
-          <Field label="B-End Description"><Input name="b_end_description" defaultValue={initial?.b_end_description} placeholder="Server NIC 1" /></Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="A-End Hostname"><Input name="a_end_hostname" defaultValue={splitDesc(initial?.a_end_description).host} placeholder="DMESXIFWH01" /></Field>
+            <Field label="A-End Interface"><Input name="a_end_interface" defaultValue={splitDesc(initial?.a_end_description).port} placeholder="10MGT#1" /></Field>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="B-End Hostname"><Input name="b_end_hostname" defaultValue={splitDesc(initial?.b_end_description).host} placeholder="HKTKO02-UATMGT-ES07" /></Field>
+            <Field label="B-End Interface"><Input name="b_end_interface" defaultValue={splitDesc(initial?.b_end_description).port} placeholder="XGE1/0/17" /></Field>
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Cable Type">
               <select name="cable_type" className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono" defaultValue={initial?.cable_type || "mm_fiber"}>
