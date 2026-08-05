@@ -400,27 +400,61 @@ export function parseEndpoint(desc) {
 
 /**
  * Build the printable A-End / B-End patch-cord labels from the assigned path.
- * Each hop contributes a segment "fromPortLabel-toPortLabel"; the A-end label
- * lists them A→B between the device endpoints, the B-end label reverses both
- * the segment order and each segment's direction.
+ * The label lists only the inter-rack backbone segments, each oriented along
+ * the A→B path flow; intra-rack front-rear jumpers are omitted (they are
+ * derived separately as InterConnect labels from the rack continuity between
+ * consecutive backbone segments). The B-end label reverses both the segment
+ * order and each segment's direction.
  */
-export function buildPatchLabels({ conns, portById, aEndDescription, bEndDescription, excelA = "", excelB = "" }) {
-  const segs = (conns || []).slice().sort((a, b) => a.sequence - b.sequence).map((c) => {
-    const fp = portById[c.from_port_id], tp = portById[c.to_port_id];
-    return { from: (fp && fp.label) || "", to: (tp && tp.label) || "" };
-  });
-  const complete = segs.length > 0 && segs.every((s) => s.from && s.to);
-  if (!complete) return { a: excelA || "", b: excelB || "" };
+export function buildPatchLabels({ conns, portById, panelById, aEndRackId, aEndDescription, bEndDescription, excelA = "", excelB = "" }) {
+  const sorted = (conns || []).slice().sort((a, b) => a.sequence - b.sequence);
+  if (!sorted.length) return { a: excelA || "", b: excelB || "" };
+  const portRack = (pid) => {
+    const p = portById[pid];
+    if (!p) return null;
+    const panel = panelById && panelById[p.panel_id];
+    return panel ? panel.rack_id : null;
+  };
+  // Build the ordered port-id chain along the path flow (A -> B). Each
+  // connection shares a port with the previous one; the new (unshared) port is
+  // appended. The first connection is oriented so its A-end-side port leads.
+  const chain = [];
+  for (let i = 0; i < sorted.length; i++) {
+    const c = sorted[i];
+    const f = c.from_port_id, t = c.to_port_id;
+    if (i === 0) {
+      const aSide = portRack(f) === aEndRackId ? f : (portRack(t) === aEndRackId ? t : f);
+      chain.push(aSide, aSide === f ? t : f);
+    } else {
+      const last = chain[chain.length - 1];
+      chain.push(last === f ? t : f);
+    }
+  }
+  // Inter-rack segments only, oriented along the flow.
+  const aSegs = [];
+  for (let i = 0; i < sorted.length; i++) {
+    const p0 = chain[i], p1 = chain[i + 1];
+    if (!p0 || !p1) continue;
+    if (portRack(p0) === portRack(p1)) continue; // intra-rack jumper — skip
+    const l0 = portById[p0] && portById[p0].label;
+    const l1 = portById[p1] && portById[p1].label;
+    if (!l0 || !l1) return { a: excelA || "", b: excelB || "" };
+    aSegs.push(`${l0}-${l1}`);
+  }
+  if (!aSegs.length) return { a: excelA || "", b: excelB || "" };
   const { host: hostA, iface: ifA } = parseEndpoint(aEndDescription);
   const { host: hostB, iface: ifB } = parseEndpoint(bEndDescription);
   const head = (h, i) => (h ? `${h}: ${i || ""}` : "");
   const aLines = [];
   if (head(hostA, ifA)) aLines.push(head(hostA, ifA));
-  for (const s of segs) aLines.push(`${s.from}-${s.to}`);
+  for (const s of aSegs) aLines.push(s);
   if (head(hostB, ifB)) aLines.push(head(hostB, ifB));
   const bLines = [];
   if (head(hostB, ifB)) bLines.push(head(hostB, ifB));
-  for (const s of segs.slice().reverse()) bLines.push(`${s.to}-${s.from}`);
+  for (const s of aSegs.slice().reverse()) {
+    const [f, t] = s.split("-");
+    bLines.push(`${t}-${f}`);
+  }
   if (head(hostA, ifA)) bLines.push(head(hostA, ifA));
   return { a: aLines.join("\n"), b: bLines.join("\n") };
 }

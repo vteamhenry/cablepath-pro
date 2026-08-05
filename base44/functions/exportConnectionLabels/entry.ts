@@ -72,24 +72,55 @@ function parseEndpoint(desc) {
 
 // Build A/B end patch-cord labels from the request's assigned connections when the
 // stored a_end_label / b_end_label are missing (e.g. requests designed via auto-design
-// rather than imported with labels).
-function buildPatchLabels({ conns, portById, aEndDescription, bEndDescription }) {
-  const segs = (conns || []).slice().sort((a, b) => a.sequence - b.sequence).map((c) => {
-    const fp = portById[c.from_port_id], tp = portById[c.to_port_id];
-    return { from: (fp && fp.label) || "", to: (tp && tp.label) || "" };
-  });
-  const complete = segs.length > 0 && segs.every((s) => s.from && s.to);
-  if (!complete) return { a: "", b: "" };
+// rather than imported with labels). Only inter-rack backbone segments are listed,
+// each oriented along the A->B path flow; intra-rack jumpers are omitted (the
+// InterConnect sheet derives them from rack continuity between backbone segments).
+function buildPatchLabels({ conns, portById, panelById, aEndRackId, aEndDescription, bEndDescription }) {
+  const sorted = (conns || []).slice().sort((a, b) => a.sequence - b.sequence);
+  if (!sorted.length) return { a: "", b: "" };
+  const portRack = (pid) => {
+    const p = portById[pid];
+    if (!p) return null;
+    const panel = panelById && panelById[p.panel_id];
+    return panel ? panel.rack_id : null;
+  };
+  // Ordered port-id chain along the path flow (A -> B).
+  const chain = [];
+  for (let i = 0; i < sorted.length; i++) {
+    const c = sorted[i];
+    const f = c.from_port_id, t = c.to_port_id;
+    if (i === 0) {
+      const aSide = portRack(f) === aEndRackId ? f : (portRack(t) === aEndRackId ? t : f);
+      chain.push(aSide, aSide === f ? t : f);
+    } else {
+      const last = chain[chain.length - 1];
+      chain.push(last === f ? t : f);
+    }
+  }
+  const aSegs = [];
+  for (let i = 0; i < sorted.length; i++) {
+    const p0 = chain[i], p1 = chain[i + 1];
+    if (!p0 || !p1) continue;
+    if (portRack(p0) === portRack(p1)) continue; // intra-rack jumper
+    const l0 = portById[p0] && portById[p0].label;
+    const l1 = portById[p1] && portById[p1].label;
+    if (!l0 || !l1) return { a: "", b: "" };
+    aSegs.push(`${l0}-${l1}`);
+  }
+  if (!aSegs.length) return { a: "", b: "" };
   const { host: hostA, iface: ifA } = parseEndpoint(aEndDescription);
   const { host: hostB, iface: ifB } = parseEndpoint(bEndDescription);
   const head = (h, i) => (h ? `${h}: ${i || ""}` : "");
   const aLines = [];
   if (head(hostA, ifA)) aLines.push(head(hostA, ifA));
-  for (const s of segs) aLines.push(`${s.from}-${s.to}`);
+  for (const s of aSegs) aLines.push(s);
   if (head(hostB, ifB)) aLines.push(head(hostB, ifB));
   const bLines = [];
   if (head(hostB, ifB)) bLines.push(head(hostB, ifB));
-  for (const s of segs.slice().reverse()) bLines.push(`${s.to}-${s.from}`);
+  for (const s of aSegs.slice().reverse()) {
+    const [f, t] = s.split("-");
+    bLines.push(`${t}-${f}`);
+  }
   if (head(hostA, ifA)) bLines.push(head(hostA, ifA));
   return { a: aLines.join("\n"), b: bLines.join("\n") };
 }
@@ -104,11 +135,12 @@ export default async function(req) {
     const admin = base44.asServiceRole;
     const body = await req.json().catch(() => ({}));
     const idFilter = body.request_ids;
-    const [allRequests, racks, allConns, allPorts] = await Promise.all([
+    const [allRequests, racks, allConns, allPorts, allPanels] = await Promise.all([
       listAll(admin.entities.CablingRequest),
       listAll(admin.entities.Rack),
       listAllStable(admin.entities.Connection),
       listAllStable(admin.entities.Port),
+      listAllStable(admin.entities.Panel),
     ]);
     const requests = Array.isArray(idFilter) && idFilter.length
       ? allRequests.filter((r) => idFilter.includes(r.id))
@@ -118,6 +150,8 @@ export default async function(req) {
     racks.forEach((r) => { rackById[r.id] = r; });
     const portById = {};
     allPorts.forEach((p) => { portById[p.id] = p; });
+    const panelById = {};
+    allPanels.forEach((p) => { panelById[p.id] = p; });
     const connsByReq = {};
     allConns.forEach((c) => { if (c.request_id) (connsByReq[c.request_id] = connsByReq[c.request_id] || []).push(c); });
 
@@ -134,7 +168,7 @@ export default async function(req) {
       let bLabel = r.b_end_label || "";
       if (!aLabel && !bLabel) {
         const cs = (connsByReq[r.id] || []).slice().sort((x, y) => x.sequence - y.sequence);
-        const built = buildPatchLabels({ conns: cs, portById, aEndDescription: r.a_end_description, bEndDescription: r.b_end_description });
+        const built = buildPatchLabels({ conns: cs, portById, panelById, aEndRackId: r.a_end_rack_id, aEndDescription: r.a_end_description, bEndDescription: r.b_end_description });
         aLabel = built.a; bLabel = built.b;
       }
       const uniq = r.request_number || "";

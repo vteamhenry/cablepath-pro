@@ -75,7 +75,7 @@ export default function RequestDetail() {
   const connections = (data?.allConnections || []).filter((c) => c.request_id === id);
   const sortedConns = [...connections].sort((a, b) => a.sequence - b.sequence);
   const computedLabels = (!r.a_end_label && !r.b_end_label && sortedConns.length)
-    ? buildPatchLabels({ conns: sortedConns, portById: portMap, aEndDescription: r.a_end_description, bEndDescription: r.b_end_description })
+    ? buildPatchLabels({ conns: sortedConns, portById: portMap, panelById: panelMap, aEndRackId: r.a_end_rack_id, aEndDescription: r.a_end_description, bEndDescription: r.b_end_description })
     : { a: "", b: "" };
   const aEndLabel = r.a_end_label || computedLabels.a;
   const bEndLabel = r.b_end_label || computedLabels.b;
