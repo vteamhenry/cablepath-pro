@@ -2,7 +2,7 @@ import React, { useState, useMemo } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
-import { StatusBadge, designCablingPath, buildPatchLabels, nextOrderNumber, EnvBadge, cableTypeLabel } from "@/lib/cabling";
+import { StatusBadge, designCablingPath, designDirectPatch, buildPatchLabels, nextOrderNumber, EnvBadge, cableTypeLabel } from "@/lib/cabling";
 import { ArrowLeft, ArrowRight, Wand2, CheckCircle2, User, Calendar, Trash2, Loader2, Route } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,6 +24,7 @@ export default function RequestDetail() {
   const [woOpen, setWoOpen] = useState(false);
   const [multiHopOpen, setMultiHopOpen] = useState(false);
   const [selectedIntermediates, setSelectedIntermediates] = useState([]);
+  const [directPrompt, setDirectPrompt] = useState(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ["request-detail", id],
@@ -90,7 +91,7 @@ export default function RequestDetail() {
         .map((pid) => data.panels.find((p) => p.id === pid))
         .filter(Boolean);
       const result = await designCablingPath({ request: r, panels: data.panels, ports: data.ports, connections: data.allConnections, intermediatePanels });
-      if (result.error) { toast({ title: "Cannot design path", description: result.error, variant: "destructive" }); return; }
+      if (result.error) { setDirectPrompt(result.error); return; }
       // Assign existing installed cables to this request; create new records only for
       // same-rack direct / manual multi-hop segments (which have no connection_id).
       for (const c of result.connections) {
@@ -122,6 +123,39 @@ export default function RequestDetail() {
       toast({ title: "Path designed", description: `${hopCount} hop${hopCount > 1 ? "s" : ""} routed via installed mapping` });
       setMultiHopOpen(false);
       setSelectedIntermediates([]);
+      qc.invalidateQueries(["request-detail", id]);
+      qc.invalidateQueries(["requests-page"]);
+      qc.invalidateQueries(["racks-page"]);
+    } catch (err) {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    } finally {
+      setDesigning(false);
+    }
+  };
+
+  const applyDirectPatch = async () => {
+    setDirectPrompt(null);
+    setDesigning(true);
+    try {
+      const result = designDirectPatch({ request: r, panels: data.panels, ports: data.ports });
+      if (result.error) { toast({ title: "Cannot apply direct patch", description: result.error, variant: "destructive" }); return; }
+      for (const c of result.connections) {
+        await base44.entities.Connection.create({
+          request_id: r.id,
+          from_port_id: c.from_port.id,
+          to_port_id: c.to_port.id,
+          sequence: c.sequence,
+          connection_type: c.connection_type,
+          status: "planned",
+          label: c.label,
+          origin: "request",
+        });
+      }
+      for (const p of result.portsToReserve) {
+        await base44.entities.Port.update(p.id, { status: "reserved", label: p.label, connected_port_id: p.connected_port_id });
+      }
+      await base44.entities.CablingRequest.update(r.id, { status: "designed" });
+      toast({ title: "Direct patch applied", description: "1 hop · A→B direct" });
       qc.invalidateQueries(["request-detail", id]);
       qc.invalidateQueries(["requests-page"]);
       qc.invalidateQueries(["racks-page"]);
@@ -274,6 +308,27 @@ export default function RequestDetail() {
         onDesign={() => designPath(selectedIntermediates)}
         designing={designing}
       />
+
+      {/* Direct-patch fallback prompt — shown when auto / multi-hop design finds no route */}
+      <Dialog open={!!directPrompt} onOpenChange={(o) => !o && setDirectPrompt(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Apply Direct Patch?</DialogTitle>
+          </DialogHeader>
+          <div className="text-sm text-muted-foreground space-y-2">
+            <p>No connection path could be determined for this request:</p>
+            <p className="mono text-xs text-foreground/80">{directPrompt}</p>
+            <p>Apply a direct patch cord between an available A-end panel port and an available B-end panel port?</p>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setDirectPrompt(null)}>Cancel</Button>
+            <Button onClick={applyDirectPatch} disabled={designing} className="bg-accent text-accent-foreground hover:bg-accent/90">
+              {designing ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : null}
+              Apply Direct Patch
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Endpoints */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

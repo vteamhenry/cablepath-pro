@@ -241,6 +241,45 @@ export async function designCablingPath({ request, panels, ports, connections = 
 }
 
 /**
+ * Design a direct patch cord: one available port on an A-end panel wired straight
+ * to one available port on a B-end panel (no installed backbone, no hops).
+ * Used as a manual fallback when auto / multi-hop design finds no route.
+ *
+ * Returns { connections, portsToReserve, direct: true } or { error }.
+ */
+export function designDirectPatch({ request, panels, ports }) {
+  const ctLabel = cableTypeLabel(request.cable_type);
+  const matchingPanels = panels.filter((p) => p.type === request.cable_type);
+  const aPanels = matchingPanels.filter((p) => p.rack_id === request.a_end_rack_id);
+  const bPanels = matchingPanels.filter((p) => p.rack_id === request.b_end_rack_id);
+
+  const firstAvailable = (panelList) => {
+    for (const panel of panelList) {
+      const p = ports
+        .filter((x) => x.panel_id === panel.id && x.status === "available")
+        .sort((a, b) => a.port_number - b.port_number)[0];
+      if (p) return { port: p, panel };
+    }
+    return null;
+  };
+
+  const aRes = firstAvailable(aPanels);
+  const bRes = firstAvailable(bPanels);
+  if (!aRes) return { error: `No available ${ctLabel} port on an A-end panel` };
+  if (!bRes) return { error: `No available ${ctLabel} port on a B-end panel` };
+
+  const label = makeLabel(request.request_number, aRes.panel.panel_code, aRes.port.port_number, bRes.panel.panel_code, bRes.port.port_number);
+  return {
+    connections: [{ from_port: aRes.port, to_port: bRes.port, connection_type: "direct", sequence: 1, label }],
+    portsToReserve: [
+      { id: aRes.port.id, label, connected_port_id: bRes.port.id },
+      { id: bRes.port.id, label, connected_port_id: aRes.port.id },
+    ],
+    direct: true,
+  };
+}
+
+/**
  * Auto-discover the shortest available installed backbone route between the A-end
  * and B-end racks and return the intermediate (hub) racks/panels along it.
  *
