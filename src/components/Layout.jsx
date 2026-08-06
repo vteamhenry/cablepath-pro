@@ -4,7 +4,7 @@ import { base44 } from "@/api/base44Client";
 import { useQuery } from "@tanstack/react-query";
 import {
   LayoutDashboard, Server, Cable, ClipboardList, Boxes, Gauge,
-  Network, ChevronRight, Activity, Menu, X, Cpu
+  Network, ChevronRight, Activity, Menu, X, Cpu, Copy
 } from "lucide-react";
 
 const navItems = [
@@ -14,6 +14,7 @@ const navItems = [
   { to: "/work-orders", label: "Work Orders", icon: ClipboardList },
   { to: "/capacity", label: "Capacity", icon: Gauge },
   { to: "/devices", label: "Devices", icon: Cpu },
+  { to: "/duplicate-ports", label: "Duplicate Ports", icon: Copy },
   { to: "/inventory", label: "Inventory", icon: Boxes },
 ];
 
