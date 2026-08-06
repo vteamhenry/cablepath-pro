@@ -1,12 +1,15 @@
-import React, { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import React, { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
+import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/use-toast";
 import { PageHeader } from "@/pages/Dashboard";
 import { StatusBadge, parseEndpoint } from "@/lib/cabling";
-import { Copy, ArrowRight, AlertTriangle } from "lucide-react";
+import { Copy, ArrowRight, AlertTriangle, Flag, Loader2 } from "lucide-react";
 
 export default function DuplicatePorts() {
+  const qc = useQueryClient();
   const { data, isLoading } = useQuery({
     queryKey: ["duplicate-ports"],
     queryFn: async () => {
@@ -60,6 +63,22 @@ export default function DuplicatePorts() {
 
   const totalDups = groups.reduce((n, g) => n + g.list.length, 0);
 
+  const [busyId, setBusyId] = useState(null);
+  const markInvestigating = async (id) => {
+    setBusyId(id);
+    try {
+      const res = await base44.functions.invoke("setRequestStatus", { request_id: id, status: "investigating" });
+      const data = res.data || res;
+      if (data?.error) throw new Error(data.error);
+      toast({ title: "Marked for investigation" });
+      qc.invalidateQueries(["duplicate-ports"]);
+    } catch (err) {
+      toast({ title: "Failed", description: err.message, variant: "destructive" });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -106,21 +125,32 @@ export default function DuplicatePorts() {
                       {[...g.list]
                         .sort((a, b) => (a.req.request_number || "").localeCompare(b.req.request_number || ""))
                         .map(({ req, end, other }) => (
-                          <Link
-                            key={`${req.id}-${end}`}
-                            to={`/requests/${req.id}`}
-                            className="flex items-center gap-3 rounded-md border border-border bg-muted/10 px-3 py-2 hover:border-accent/30 transition-colors"
-                          >
-                            <span className="mono text-xs text-muted-foreground w-28 shrink-0">{req.request_number}</span>
-                            <span className={`text-[10px] mono uppercase px-1.5 py-0.5 rounded border shrink-0 ${end === "a" ? "bg-sky-500/15 text-sky-300 border-sky-500/25" : "bg-violet-500/15 text-violet-300 border-violet-500/25"}`}>
-                              {end}-End
-                            </span>
-                            <StatusBadge status={req.status} />
-                            <div className="flex-1 min-w-0 flex items-center gap-2 justify-end text-xs mono text-muted-foreground">
-                              <span className="truncate">→ {other?.host || "—"} {other?.iface || ""}</span>
-                              <ArrowRight className="w-3 h-3 shrink-0" />
-                            </div>
-                          </Link>
+                          <div key={`${req.id}-${end}`} className="flex items-center gap-2 rounded-md border border-border bg-muted/10 px-3 py-2">
+                            <Link to={`/requests/${req.id}`} className="flex items-center gap-2 flex-1 min-w-0 hover:opacity-80">
+                              <span className="mono text-xs text-muted-foreground w-28 shrink-0">{req.request_number}</span>
+                              <span className={`text-[10px] mono uppercase px-1.5 py-0.5 rounded border shrink-0 ${end === "a" ? "bg-sky-500/15 text-sky-300 border-sky-500/25" : "bg-violet-500/15 text-violet-300 border-violet-500/25"}`}>
+                                {end}-End
+                              </span>
+                              <span className="mono text-xs px-2 py-0.5 rounded-md border border-amber-500/30 bg-amber-500/10 text-amber-300 shrink-0">
+                                {g.host} {g.iface}
+                              </span>
+                              <ArrowRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                              <span className="mono text-xs text-foreground/90 truncate">
+                                {other?.host || "—"} {other?.iface || ""}
+                              </span>
+                              <StatusBadge status={req.status} />
+                            </Link>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 px-2 text-xs shrink-0"
+                              disabled={busyId === req.id || req.status === "investigating"}
+                              onClick={() => markInvestigating(req.id)}
+                            >
+                              {busyId === req.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Flag className="w-3 h-3" />}
+                              Investigate
+                            </Button>
+                          </div>
                         ))}
                     </div>
                   </div>

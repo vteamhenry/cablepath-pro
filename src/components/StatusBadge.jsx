@@ -8,6 +8,7 @@ export const STATUS_COLORS = {
   in_progress: "text-blue-400 bg-blue-500/10 border-blue-500/20",
   completed: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
   cancelled: "text-zinc-400 bg-zinc-500/10 border-zinc-500/20",
+  investigating: "text-fuchsia-400 bg-fuchsia-500/10 border-fuchsia-500/20",
   assigned: "text-amber-400 bg-amber-500/10 border-amber-500/20",
   on_hold: "text-zinc-400 bg-zinc-500/10 border-zinc-500/20",
   available: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
