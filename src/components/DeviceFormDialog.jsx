@@ -10,7 +10,7 @@ import { ENVIRONMENTS } from "@/lib/cabling";
 import ConfirmDialog from "@/components/ConfirmDialog";
 
 const DEVICE_TYPES = [
-  { value: "switch", label: "Switch" },
+  { value: "switch", label: "Network Switch" },
   { value: "firewall", label: "Firewall" },
   { value: "server", label: "Server" },
   { value: "storage", label: "Storage" },

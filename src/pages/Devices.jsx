@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/use-toast";
 
 const DEVICE_TYPES = [
-  { value: "switch", label: "Switch", icon: Network, color: "bg-sky-500/15 text-sky-300 border-sky-500/25" },
+  { value: "switch", label: "Network Switch", icon: Network, color: "bg-sky-500/15 text-sky-300 border-sky-500/25" },
   { value: "firewall", label: "Firewall", icon: Shield, color: "bg-red-500/15 text-red-300 border-red-500/25" },
   { value: "server", label: "Server", icon: Server, color: "bg-violet-500/15 text-violet-300 border-violet-500/25" },
   { value: "storage", label: "Storage", icon: HardDrive, color: "bg-emerald-500/15 text-emerald-300 border-emerald-500/25" },
