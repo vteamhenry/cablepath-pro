@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
 import { EnvBadge } from "@/lib/cabling";
-import { Plus, Cpu, Trash2, Pencil, Search, Shield, Server, HardDrive, Network, Download, Upload, History } from "lucide-react";
+import { Plus, Cpu, Trash2, Pencil, Search, Shield, Server, HardDrive, Network, Download, Upload, History, Router, Cable, Scale } from "lucide-react";
 import DeviceFormDialog from "@/components/DeviceFormDialog";
 import ImportDevicesDialog from "@/components/ImportDevicesDialog";
 import ConfirmDialog from "@/components/ConfirmDialog";
@@ -18,6 +18,9 @@ const DEVICE_TYPES = [
   { value: "firewall", label: "Firewall", icon: Shield, color: "bg-red-500/15 text-red-300 border-red-500/25" },
   { value: "server", label: "Server", icon: Server, color: "bg-violet-500/15 text-violet-300 border-violet-500/25" },
   { value: "storage", label: "Storage", icon: HardDrive, color: "bg-emerald-500/15 text-emerald-300 border-emerald-500/25" },
+  { value: "router", label: "Router", icon: Router, color: "bg-blue-500/15 text-blue-300 border-blue-500/25" },
+  { value: "san_switch", label: "SAN Switch", icon: Cable, color: "bg-cyan-500/15 text-cyan-300 border-cyan-500/25" },
+  { value: "load_balancer", label: "Load Balancer", icon: Scale, color: "bg-teal-500/15 text-teal-300 border-teal-500/25" },
 ];
 
 const ENV_FILTERS = ["all", "PRD", "UAT", "DR"];

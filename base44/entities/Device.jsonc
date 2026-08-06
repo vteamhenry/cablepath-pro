@@ -14,10 +14,13 @@
         "switch",
         "firewall",
         "server",
-        "storage"
+        "storage",
+        "router",
+        "san_switch",
+        "load_balancer"
       ],
       "default": "switch",
-      "description": "switch / firewall / server / storage"
+      "description": "switch / firewall / server / storage / router / san switch / load balancer"
     },
     "environment": {
       "type": "string",
