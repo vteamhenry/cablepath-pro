@@ -4,7 +4,7 @@ import { listAll } from "../../shared/importUtils.ts";
 
 const HEADERS = [
   "Hostname", "Device Type", "Environment", "Rack", "Rack Unit (U)",
-  "Brand", "Model", "Serial Number", "Cable Side", "Notes",
+  "Brand", "Model", "Serial Number", "Cable Side", "Port Prefix", "Notes",
 ];
 
 export default async function(req) {
@@ -32,6 +32,7 @@ export default async function(req) {
       "Model": d.model || "",
       "Serial Number": d.serial_number || "",
       "Cable Side": d.cable_side || "",
+      "Port Prefix": d.device_type === "switch" ? (d.port_prefix || "") : "",
       "Notes": d.notes || "",
     }));
 

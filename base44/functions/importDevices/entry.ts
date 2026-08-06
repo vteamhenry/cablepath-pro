@@ -21,6 +21,7 @@ const KEY_MAP = {
   model: ["model"],
   serial_number: ["serialnumber", "serialno", "serial", "sn"],
   cable_side: ["cableside", "side"],
+  port_prefix: ["portprefix", "prefix", "interfaceprefix"],
   notes: ["notes", "note", "remark", "remarks"],
 };
 
@@ -113,6 +114,7 @@ export default async function(req) {
         model: String(get("model") || "").trim(),
         serial_number: String(get("serial_number") || "").trim(),
         cable_side: mapSide(get("cable_side")),
+        port_prefix: mapDeviceType(get("device_type")) === "switch" ? String(get("port_prefix") || "").trim() : "",
         notes: String(get("notes") || "").trim(),
       };
       const existing = deviceByHost[key];
