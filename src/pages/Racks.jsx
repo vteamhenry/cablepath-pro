@@ -509,7 +509,7 @@ export default function Racks() {
 
 function PortGrid({ ports, onPortClick }) {
   return (
-    <div className="p-3 grid grid-cols-12 gap-1">
+    <div className="p-3 grid gap-1" style={{ gridTemplateColumns: "repeat(24, minmax(0, 1fr))" }}>
       {ports.map((p) => (
         <button
           key={p.id}
