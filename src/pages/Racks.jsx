@@ -509,14 +509,14 @@ export default function Racks() {
 
 function PortGrid({ ports, onPortClick }) {
   return (
-    <div className="p-4 grid grid-cols-12 sm:grid-cols-16 md:grid-cols-24 gap-1.5">
+    <div className="px-3 py-2.5 flex gap-1 overflow-x-auto">
       {ports.map((p) => (
         <button
           key={p.id}
           type="button"
           onClick={() => onPortClick?.(p)}
           title={`Port ${p.port_number} — ${p.status} (click for details)`}
-          className={`aspect-square rounded text-[9px] mono flex items-center justify-center border cursor-pointer hover:ring-1 hover:ring-accent/60 transition ${
+          className={`flex-1 min-w-[1.6rem] h-7 rounded text-[9px] mono flex items-center justify-center border cursor-pointer hover:ring-1 hover:ring-accent/60 transition ${
             p.status === "available" ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400" :
             p.status === "used" ? "bg-blue-500/15 border-blue-500/25 text-blue-400" :
             p.status === "reserved" ? "bg-amber-500/15 border-amber-500/25 text-amber-400" :
