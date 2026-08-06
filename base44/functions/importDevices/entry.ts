@@ -1,6 +1,6 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 import * as XLSX from 'npm:xlsx@0.18.5';
-import { listAll, listAllStable } from "../../shared/importUtils.ts";
+import { listAll, listAllStable, assertSafeFileUrl } from "../../shared/importUtils.ts";
 
 const DEVICE_TYPES = ["switch", "firewall", "server", "storage", "router", "san_switch", "load_balancer"];
 const ENVS = ["PRD", "UAT", "DR"];
@@ -64,6 +64,7 @@ export default async function(req) {
     const body = await req.json().catch(() => ({}));
     const fileUrl = body.file_url;
     if (!fileUrl) return Response.json({ error: "file_url required" }, { status: 400 });
+    try { assertSafeFileUrl(fileUrl); } catch (e) { return Response.json({ error: e.message }, { status: 400 }); }
 
     const [devices, racks] = await Promise.all([
       listAllStable(admin.entities.Device),

@@ -1,6 +1,6 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 import * as XLSX from 'npm:xlsx@0.18.5';
-import { mapCableType, rowOf, listAll, listAllStable } from "../../shared/importUtils.ts";
+import { mapCableType, rowOf, listAll, listAllStable, assertSafeFileUrl } from "../../shared/importUtils.ts";
 
 // Parses a port code like "MM4AB05U53P01" given its rack code "AB05".
 // Returns { uPosition: "U53", portNumber: 1 }.
@@ -46,6 +46,7 @@ export default async function(req) {
     const body = await req.json();
     const fileUrl = body.file_url;
     if (!fileUrl) return Response.json({ error: "file_url required" }, { status: 400 });
+    try { assertSafeFileUrl(fileUrl); } catch (e) { return Response.json({ error: e.message }, { status: 400 }); }
 
     // Fetch + parse the spreadsheet directly (no LLM, no row cap).
     const resp = await fetch(fileUrl);

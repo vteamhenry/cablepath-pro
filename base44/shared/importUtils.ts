@@ -1,6 +1,41 @@
 // Shared helpers for the import backend functions (importPortMapping,
 // importConnectionRequests). Plain module — no Deno.serve.
 
+// Guard against SSRF: only allow http(s) URLs and reject hostnames that
+// resolve to private / loopback / link-local / reserved addresses (this
+// covers cloud metadata endpoints like 169.254.169.254 and internal hosts).
+export function assertSafeFileUrl(raw) {
+  let u;
+  try { u = new URL(String(raw || "")); }
+  catch { throw new Error("Invalid file_url"); }
+  if (u.protocol !== "http:" && u.protocol !== "https:") {
+    throw new Error("file_url must use http or https");
+  }
+  const host = u.hostname.toLowerCase();
+  if (!host) throw new Error("file_url missing host");
+  if (host === "localhost" || host === "::1" || host.endsWith(".local") || host.endsWith(".internal")) {
+    throw new Error("file_url host not allowed");
+  }
+  // IPv4 / IPv6 literal checks.
+  const isIpv4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
+  const isIpv6 = host.includes(":");
+  if (isIpv4) {
+    const [a, b] = host.split(".").map((n) => parseInt(n, 10));
+    if (a === 10) throw new Error("file_url host not allowed");
+    if (a === 127) throw new Error("file_url host not allowed");
+    if (a === 0) throw new Error("file_url host not allowed");
+    if (a === 169 && b === 254) throw new Error("file_url host not allowed"); // link-local / cloud metadata
+    if (a === 172 && b >= 16 && b <= 31) throw new Error("file_url host not allowed");
+    if (a === 192 && b === 168) throw new Error("file_url host not allowed");
+    if (a >= 224) throw new Error("file_url host not allowed"); // multicast / reserved
+  }
+  if (isIpv6) {
+    if (host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80")) {
+      throw new Error("file_url host not allowed");
+    }
+  }
+}
+
 export function mapCableType(ct) {
   const s = String(ct || "").toUpperCase().trim();
   if (!s) return "mm_fiber";

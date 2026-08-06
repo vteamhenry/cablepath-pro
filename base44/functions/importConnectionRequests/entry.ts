@@ -1,6 +1,6 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 import * as XLSX from 'npm:xlsx@0.18.5';
-import { mapCableType, rowOf, listAll, listAllStable } from "../../shared/importUtils.ts";
+import { mapCableType, rowOf, listAll, listAllStable, assertSafeFileUrl } from "../../shared/importUtils.ts";
 
 // Normalize a spreadsheet header (which may contain newlines / parens) to a
 // lowercase space-delimited token string for fuzzy matching.
@@ -127,6 +127,7 @@ export default async function(req) {
     const body = await req.json();
     const fileUrl = body.file_url;
     if (!fileUrl) return Response.json({ error: "file_url required" }, { status: 400 });
+    try { assertSafeFileUrl(fileUrl); } catch (e) { return Response.json({ error: e.message }, { status: 400 }); }
 
     const resp = await fetch(fileUrl);
     if (!resp.ok) return Response.json({ error: "Could not fetch file" }, { status: 502 });
