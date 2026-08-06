@@ -2,7 +2,7 @@ import React, { useState, useMemo } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
-import { StatusBadge, designCablingPath, designDirectPatch, buildPatchLabels, nextOrderNumber, EnvBadge, cableTypeLabel } from "@/lib/cabling";
+import { StatusBadge, designCablingPath, designDirectPatch, buildPatchLabels, nextOrderNumber, EnvBadge, cableTypeLabel, parseEndpoint } from "@/lib/cabling";
 import { ArrowLeft, ArrowRight, Wand2, CheckCircle2, User, Calendar, Trash2, Loader2, Route, History } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -158,7 +158,12 @@ export default function RequestDetail() {
       for (const p of result.portsToReserve) {
         await base44.entities.Port.update(p.id, { status: "reserved", label: p.label, connected_port_id: p.connected_port_id });
       }
-      const designedReq = await base44.entities.CablingRequest.update(r.id, { status: "designed" });
+      // Direct patch labels show only the A-end and B-end device info.
+      const { host: hostA, iface: ifA } = parseEndpoint(r.a_end_description);
+      const { host: hostB, iface: ifB } = parseEndpoint(r.b_end_description);
+      const aEndLabel = `${hostA} ${ifA}`.trim() + (hostB ? ` → ${hostB} ${ifB}`.trim() : "");
+      const bEndLabel = `${hostB} ${ifB}`.trim() + (hostA ? ` → ${hostA} ${ifA}`.trim() : "");
+      const designedReq = await base44.entities.CablingRequest.update(r.id, { status: "designed", a_end_label: aEndLabel, b_end_label: bEndLabel });
       await recordVersion("CablingRequest", designedReq);
       toast({ title: "Direct patch applied", description: "1 hop · A→B direct" });
       qc.invalidateQueries(["request-detail", id]);
