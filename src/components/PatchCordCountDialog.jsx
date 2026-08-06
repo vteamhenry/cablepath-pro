@@ -2,7 +2,7 @@ import React, { useMemo } from "react";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
-import { CABLE_TYPES } from "@/lib/cabling";
+import { CABLE_TYPES, cableTypeLabel } from "@/lib/cabling";
 import { Cable } from "lucide-react";
 
 // Summarises the total patch cords across a set of selected connection requests,
@@ -18,7 +18,8 @@ export default function PatchCordCountDialog({ open, onOpenChange, requests, pat
     for (const r of requests || []) {
       if (r.is_direct_patch) {
         const len = `${Number(r.direct_cable_length) || 0}m`;
-        directByLength[len] = (directByLength[len] || 0) + 1;
+        const key = `${cableTypeLabel(r.cable_type)} · ${len}`;
+        directByLength[key] = (directByLength[key] || 0) + 1;
         directTotal += 1;
         continue;
       }
