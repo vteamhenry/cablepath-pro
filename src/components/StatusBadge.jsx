@@ -20,6 +20,26 @@ export const STATUS_COLORS = {
   verified: "text-sky-400 bg-sky-500/10 border-sky-500/20",
 };
 
+export const STATUS_LABELS = {
+  waiting_for_port: "Waiting for Port",
+  new: "New",
+  designed: "Designed",
+  approved: "Approved",
+  in_progress: "In Progress",
+  completed: "Completed",
+  cancelled: "Cancelled",
+  investigating: "Investigation",
+  assigned: "Assigned",
+  on_hold: "On Hold",
+  available: "Available",
+  reserved: "Reserved",
+  used: "Used",
+  faulty: "Faulty",
+  planned: "Planned",
+  installed: "Installed",
+  verified: "Verified",
+};
+
 export const PRIORITY_COLORS = {
   low: "text-zinc-400 bg-zinc-500/10",
   medium: "text-sky-400 bg-sky-500/10",
@@ -47,9 +67,10 @@ export const CABLE_TYPE_LABELS = {
 
 export function StatusBadge({ status }) {
   const cls = STATUS_COLORS[status] || "text-zinc-400 bg-zinc-500/10";
+  const label = STATUS_LABELS[status] || status?.replace("_", " ");
   return (
     <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] mono uppercase tracking-wider border ${cls}`}>
-      {status?.replace("_", " ")}
+      {label}
     </span>
   );
 }

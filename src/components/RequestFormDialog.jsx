@@ -38,6 +38,8 @@ const EMPTY = {
   vlan_id: "",
   lacp_required: false,
   lacp_count: 2,
+  is_direct_patch: false,
+  direct_cable_length: "",
   notes: "",
 };
 
@@ -63,6 +65,8 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
       vlan_id: initial?.vlan_id || "",
       lacp_required: false,
       lacp_count: 2,
+      is_direct_patch: !!initial?.is_direct_patch,
+      direct_cable_length: initial?.direct_cable_length || "",
       notes: initial?.notes || "",
     });
   }, [initial, open]);
@@ -171,6 +175,14 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
   const submit = async (e) => {
     e.preventDefault();
     const isSan = form.category === "san";
+    if (form.is_direct_patch && !form.b_end_rack_id) {
+      toast({ title: "Direct patch requires a B-end rack", variant: "destructive" });
+      return;
+    }
+    if (form.is_direct_patch && (!form.direct_cable_length || Number(form.direct_cable_length) <= 0)) {
+      toast({ title: "Enter the cable length in meters", variant: "destructive" });
+      return;
+    }
     const shared = {
       environment: form.environment || "PRD",
       category: form.category || "network",
@@ -179,6 +191,8 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
       port_speed: isSan ? "" : (form.port_speed || ""),
       trunk_access: isSan ? "na" : (form.trunk_access || "na"),
       vlan_id: isSan ? "" : (form.vlan_id || ""),
+      is_direct_patch: !!form.is_direct_patch,
+      direct_cable_length: form.is_direct_patch ? Number(form.direct_cable_length) || 0 : 0,
       notes: form.notes || "",
     };
     const buildEnd = (rackId, hostname, iface) => ({
@@ -370,6 +384,17 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
               {CABLE_TYPES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
             </select>
           </Field>
+          <div className="rounded-lg border border-border bg-muted/20 p-3 space-y-3">
+            <label className="flex items-center gap-2 text-xs mono uppercase tracking-wider cursor-pointer">
+              <Checkbox checked={form.is_direct_patch} onCheckedChange={(v) => setForm({ ...form, is_direct_patch: !!v, lacp_required: false })} />
+              Direct Patch (single A→B patch cord)
+            </label>
+            {form.is_direct_patch && (
+              <Field label="Cable Length (m) *">
+                <Input type="number" min="0.1" step="0.1" value={form.direct_cable_length} onChange={(e) => setForm({ ...form, direct_cable_length: e.target.value })} className="mono" placeholder="3" />
+              </Field>
+            )}
+          </div>
           {form.category === "network" && (
             <>
               <div className="grid grid-cols-3 gap-3">
@@ -383,7 +408,7 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
                 </Field>
                 <Field label="VLAN ID"><Input value={form.vlan_id} onChange={(e) => setForm({ ...form, vlan_id: e.target.value })} className="mono" placeholder="100" /></Field>
               </div>
-              {!isEdit && (
+              {!isEdit && !form.is_direct_patch && (
                 <div className="rounded-lg border border-border bg-muted/20 p-3 space-y-3">
                   <label className="flex items-center gap-2 text-xs mono uppercase tracking-wider cursor-pointer">
                     <Checkbox checked={form.lacp_required} onCheckedChange={(v) => {

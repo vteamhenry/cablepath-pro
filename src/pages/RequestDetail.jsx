@@ -249,7 +249,7 @@ export default function RequestDetail() {
             <Button onClick={() => setHistoryOpen(true)} variant="ghost" title="Version history">
               <History className="w-4 h-4 mr-1" /> History
             </Button>
-            {r.status === "new" && (
+            {r.status === "new" && !r.is_direct_patch && (
               <>
                 <Button onClick={() => designPath()} disabled={designing} variant="outline">
                   {designing ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Wand2 className="w-4 h-4 mr-1" />}
@@ -259,6 +259,12 @@ export default function RequestDetail() {
                   <Route className="w-4 h-4 mr-1" /> Multi-Hop Design
                 </Button>
               </>
+            )}
+            {r.status === "new" && r.is_direct_patch && (
+              <Button onClick={applyDirectPatch} disabled={designing} className="bg-accent text-accent-foreground hover:bg-accent/90">
+                {designing ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Wand2 className="w-4 h-4 mr-1" />}
+                Apply Direct Patch
+              </Button>
             )}
             {r.status === "designed" && (
               <Button onClick={approve} variant="outline">
@@ -443,6 +449,7 @@ export default function RequestDetail() {
       <div className="tech-card rounded-xl p-6">
         <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
           <Meta label="Cable Type"><span className="mono uppercase">{cableTypeLabel(r.cable_type)}</span></Meta>
+          {r.is_direct_patch && <Meta label="Direct Patch"><span className="mono">{r.direct_cable_length || 0} m</span></Meta>}
           <Meta label="Port Speed"><span className="mono uppercase">{r.port_speed || "—"}</span></Meta>
           <Meta label="Trunk / Access"><span className="mono uppercase">{r.trunk_access || "—"}</span></Meta>
           <Meta label="VLAN ID"><span className="mono">{r.vlan_id || "—"}</span></Meta>

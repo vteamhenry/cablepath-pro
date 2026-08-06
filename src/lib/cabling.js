@@ -541,4 +541,4 @@ export const CABLE_TYPES = [
 
 export const cableTypeLabel = (v) => CABLE_TYPES.find((c) => c.value === v)?.label || v;
 
-export { STATUS_COLORS, PRIORITY_COLORS, StatusBadge, ENV_COLORS, EnvBadge, CABLE_TYPE_COLORS, CABLE_TYPE_LABELS, CableTypeBadge } from "@/components/StatusBadge";
+export { STATUS_COLORS, PRIORITY_COLORS, STATUS_LABELS, StatusBadge, ENV_COLORS, EnvBadge, CABLE_TYPE_COLORS, CABLE_TYPE_LABELS, CableTypeBadge } from "@/components/StatusBadge";

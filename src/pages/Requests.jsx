@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
-import { StatusBadge, EnvBadge, ENVIRONMENTS, cableTypeLabel } from "@/lib/cabling";
+import { StatusBadge, EnvBadge, ENVIRONMENTS, cableTypeLabel, parseEndpoint, STATUS_LABELS } from "@/lib/cabling";
 import { Plus, Search, ArrowRight, Cable, Pencil, Trash2, Upload, Download, Tag, Wand2, Loader2, CheckCircle2, History } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,6 +40,7 @@ export default function Requests() {
   const [approving, setApproving] = useState(false);
   const [countOpen, setCountOpen] = useState(false);
   const [historyFor, setHistoryFor] = useState(null);
+  const [bulkStatusBusy, setBulkStatusBusy] = useState(false);
   const qc = useQueryClient();
 
   const exportRequests = async () => {
@@ -134,6 +135,24 @@ export default function Requests() {
     }
   };
 
+  const bulkSetStatus = async (status) => {
+    const ids = [...selected];
+    if (!ids.length) return;
+    setBulkStatusBusy(true);
+    try {
+      const targets = filtered.filter((r) => selected.has(r.id));
+      const updated = await Promise.all(targets.map((r) => base44.entities.CablingRequest.update(r.id, { status })));
+      for (const r of updated) await recordVersion("CablingRequest", r);
+      toast({ title: "Bulk status update", description: `${targets.length} request${targets.length > 1 ? "s" : ""} → ${STATUS_LABELS[status] || status}` });
+      setSelected(new Set());
+      refresh();
+    } catch (err) {
+      toast({ title: "Update failed", description: err.message, variant: "destructive" });
+    } finally {
+      setBulkStatusBusy(false);
+    }
+  };
+
   const { data, isLoading } = useQuery({
     queryKey: ["requests-page"],
     queryFn: async () => {
@@ -179,8 +198,11 @@ export default function Requests() {
       panels.forEach((p) => { panelRack[p.id] = p.rack_id; });
       const portRack = {};
       ports.forEach((p) => { portRack[p.id] = panelRack[p.panel_id]; });
+      const reqById = {};
+      requests.forEach((r) => { reqById[r.id] = r; });
       const patchByReq = {};
       Object.entries(connsByReq).forEach(([rid, list]) => {
+        if (reqById[rid]?.is_direct_patch) { patchByReq[rid] = 1; return; }
         const racks = new Set();
         for (const c of list) {
           if (c.from_port_id && portRack[c.from_port_id]) racks.add(portRack[c.from_port_id]);
@@ -196,6 +218,23 @@ export default function Requests() {
   const rackMap = useMemo(() => {
     const m = {}; (data?.racks || []).forEach((r) => (m[r.id] = r)); return m;
   }, [data?.racks]);
+
+  const duplicateReqIds = useMemo(() => {
+    const map = new Map();
+    for (const r of (data?.requests || [])) {
+      if (r.status === "cancelled") continue;
+      for (const end of ["a", "b"]) {
+        const ep = parseEndpoint(end === "a" ? r.a_end_description : r.b_end_description);
+        if (!ep?.host || !ep?.iface) continue;
+        const key = `${ep.host}||${ep.iface}`;
+        if (!map.has(key)) map.set(key, []);
+        map.get(key).push(r.id);
+      }
+    }
+    const dupIds = new Set();
+    for (const [, ids] of map) if (ids.length > 1) ids.forEach((id) => dupIds.add(id));
+    return dupIds;
+  }, [data?.requests]);
 
   const patchByReq = data?.patchByReq || {};
   const patchCount = (r) => patchByReq[r.id] || 0;
@@ -340,8 +379,8 @@ export default function Requests() {
             className="mono pl-9"
           />
         </div>
-        <div className="flex gap-1 bg-muted/30 rounded-lg p-1">
-          {["all", "waiting_for_port", "new", "designed", "in_progress", "completed"].map((f) => (
+        <div className="flex gap-1 bg-muted/30 rounded-lg p-1 flex-wrap">
+          {["all", "waiting_for_port", "new", "designed", "approved", "in_progress", "completed", "investigating", "cancelled"].map((f) => (
             <button
               key={f}
               onClick={() => setFilter(f)}
@@ -349,7 +388,7 @@ export default function Requests() {
                 filter === f ? "bg-accent/15 text-accent" : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              {f}
+              {f === "all" ? "All" : (STATUS_LABELS[f] || f)}
             </button>
           ))}
         </div>
@@ -394,6 +433,18 @@ export default function Requests() {
                   Approve ({designedSelected})
                 </Button>
               )}
+              <select
+                value=""
+                disabled={bulkStatusBusy}
+                onChange={(e) => { const v = e.target.value; if (v) bulkSetStatus(v); }}
+                className="h-8 rounded-md border border-input bg-card px-2 text-xs mono disabled:opacity-50"
+                title="Set status for selected requests"
+              >
+                <option value="">Set status…</option>
+                {["new", "designed", "approved", "in_progress", "completed", "investigating", "cancelled"].map((s) => (
+                  <option key={s} value={s}>{STATUS_LABELS[s] || s}</option>
+                ))}
+              </select>
             </>
           )}
         </div>
@@ -427,6 +478,8 @@ export default function Requests() {
                     <span className="font-medium mono">{rackMap[r.b_end_rack_id]?.rack_code || "—"}</span>
                     {r.environment && <EnvBadge environment={r.environment} />}
                     <span className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] mono uppercase border border-border bg-muted/30 text-foreground/80"><Cable className="w-3 h-3" />{patchCount(r)} PC</span>
+                    {r.is_direct_patch && <span className="px-1.5 py-0.5 rounded text-[10px] mono uppercase border border-accent/30 bg-accent/10 text-accent">Direct · {r.direct_cable_length || 0}m</span>}
+                    {duplicateReqIds.has(r.id) && <span className="px-1.5 py-0.5 rounded text-[10px] mono uppercase border border-amber-500/30 bg-amber-500/10 text-amber-300">Duplicate Port</span>}
                     {r.lacp?.length > 1 && <span className="px-1.5 py-0.5 rounded text-[10px] mono uppercase border border-violet-500/30 bg-violet-500/10 text-violet-400">LACP·{r.lacp.length}</span>}
                   </div>
                   <div className="flex items-center gap-2 mt-1 text-[11px] mono text-muted-foreground">

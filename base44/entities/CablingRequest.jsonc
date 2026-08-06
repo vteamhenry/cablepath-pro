@@ -80,6 +80,17 @@
       "default": "mm_fiber",
       "description": "MM Fiber (multimode), SM Fiber (single mode), or C6A Copper"
     },
+    "is_direct_patch": {
+      "type": "boolean",
+      "title": "Direct Patch",
+      "default": false,
+      "description": "When true this request is a single A\u2192B patch cord with a specified length; its patch-cord count is always 1 and it is counted separately in the overview."
+    },
+    "direct_cable_length": {
+      "type": "number",
+      "title": "Direct Cable Length (m)",
+      "description": "Cable length in meters. Required when is_direct_patch is true."
+    },
     "utp_colour": {
       "type": "string",
       "title": "UTP Colour",
