@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
 import { StatusBadge, EnvBadge, ENVIRONMENTS, cableTypeLabel } from "@/lib/cabling";
-import { Plus, Search, ArrowRight, Cable, Pencil, Trash2, Upload, Download, Tag, Wand2, Loader2, CheckCircle2 } from "lucide-react";
+import { Plus, Search, ArrowRight, Cable, Pencil, Trash2, Upload, Download, Tag, Wand2, Loader2, CheckCircle2, History } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -13,6 +13,8 @@ import RequestFormDialog from "@/components/RequestFormDialog";
 import ImportRequestsDialog from "@/components/ImportRequestsDialog";
 import PatchCordCountDialog from "@/components/PatchCordCountDialog";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import VersionHistoryDialog from "@/components/VersionHistoryDialog";
+import { recordVersion } from "@/lib/versioning";
 
 const descLabel = (desc) => {
   const toks = String(desc || "").trim().split(/\s+/);
@@ -37,6 +39,7 @@ export default function Requests() {
   const [assigning, setAssigning] = useState(false);
   const [approving, setApproving] = useState(false);
   const [countOpen, setCountOpen] = useState(false);
+  const [historyFor, setHistoryFor] = useState(null);
   const qc = useQueryClient();
 
   const exportRequests = async () => {
@@ -119,7 +122,8 @@ export default function Requests() {
     }
     setApproving(true);
     try {
-      await Promise.all(approvable.map((r) => base44.entities.CablingRequest.update(r.id, { status: "approved" })));
+      const updated = await Promise.all(approvable.map((r) => base44.entities.CablingRequest.update(r.id, { status: "approved" })));
+      for (const r of updated) await recordVersion("CablingRequest", r);
       toast({ title: "Bulk approve complete", description: `${approvable.length} approved` });
       setSelected(new Set());
       refresh();
@@ -316,6 +320,14 @@ export default function Requests() {
         requests={(data?.requests || []).filter((r) => selected.has(r.id))}
         patchByReq={patchByReq}
       />
+      <VersionHistoryDialog
+        entityType="CablingRequest"
+        recordId={historyFor?.id}
+        current={historyFor}
+        open={!!historyFor}
+        onOpenChange={(o) => !o && setHistoryFor(null)}
+        onRestored={refresh}
+      />
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-3">
@@ -430,6 +442,9 @@ export default function Requests() {
                 <div className="hidden sm:flex items-center gap-3 shrink-0">
                   <StatusBadge status={r.status} />
                   <div className="flex gap-1 ml-1" onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
+                    <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setHistoryFor(r)} title="Version history">
+                      <History className="w-3.5 h-3.5" />
+                    </Button>
                     <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setEditTarget(r)}>
                       <Pencil className="w-3.5 h-3.5" />
                     </Button>
@@ -439,6 +454,9 @@ export default function Requests() {
                   </div>
                 </div>
                 <div className="flex items-center justify-end gap-1 sm:hidden" onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
+                  <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setHistoryFor(r)} title="Version history">
+                    <History className="w-3.5 h-3.5" />
+                  </Button>
                   <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setEditTarget(r)}>
                     <Pencil className="w-3.5 h-3.5" />
                   </Button>

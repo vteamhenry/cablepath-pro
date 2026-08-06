@@ -1,0 +1,37 @@
+{
+  "name": "VersionHistory",
+  "type": "object",
+  "properties": {
+    "entity_type": {
+      "type": "string",
+      "title": "Entity Type",
+      "enum": [
+        "CablingRequest",
+        "Device",
+        "Panel"
+      ],
+      "description": "Which entity type this snapshot belongs to"
+    },
+    "record_id": {
+      "type": "string",
+      "title": "Record ID",
+      "format": "uuid",
+      "description": "The entity record this version snapshot describes"
+    },
+    "snapshot": {
+      "type": "string",
+      "title": "Snapshot",
+      "description": "JSON string of the full record state at this version"
+    },
+    "label": {
+      "type": "string",
+      "title": "Label",
+      "description": "Human-readable identifier of the record at this version (request number, panel code, hostname)"
+    }
+  },
+  "required": [
+    "entity_type",
+    "record_id",
+    "snapshot"
+  ]
+}

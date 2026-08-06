@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/use-toast";
 import HostnamePicker from "@/components/HostnamePicker";
+import { recordVersion } from "@/lib/versioning";
 import LacpMemberFields from "@/components/LacpMemberFields";
 
 const splitDesc = (d) => {
@@ -197,7 +198,8 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
         };
         // A previously-waiting request advances to "new" once a B-end rack is assigned.
         if (initial?.status === "waiting_for_port" && b.rack_id) patch.status = "new";
-        await base44.entities.CablingRequest.update(initial.id, patch);
+        const updated = await base44.entities.CablingRequest.update(initial.id, patch);
+        await recordVersion("CablingRequest", updated);
         toast({ title: "Request updated" });
       } else if (!isSan && form.lacp_required && Number(form.lacp_count) > 1) {
         const n = Math.min(Math.max(Number(form.lacp_count), 2), 50);
@@ -224,13 +226,14 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
         const created = await base44.entities.CablingRequest.bulkCreate(payloads);
         const ids = created.map((c) => c.id);
         await base44.entities.CablingRequest.bulkUpdate(created.map((c) => ({ id: c.id, lacp: ids })));
+        for (const c of created) await recordVersion("CablingRequest", { ...c, lacp: ids });
         toast({ title: "LACP bundle created", description: `${n} requests · ${numbers[0]} … ${numbers[n - 1]}` });
       } else {
         if (!form.a_end_rack_id) { toast({ title: "Select an A-end rack", variant: "destructive" }); return; }
         const a = buildEnd(form.a_end_rack_id, form.a_end_hostname, form.a_end_interface);
         const b = buildEnd(form.b_end_rack_id, form.b_end_hostname, form.b_end_interface);
         const number = nextRequestNumber(existing || []);
-        await base44.entities.CablingRequest.create({
+        const created = await base44.entities.CablingRequest.create({
           ...shared,
           request_number: number,
           status: b.rack_id ? "new" : "waiting_for_port",
@@ -239,6 +242,7 @@ export default function RequestFormDialog({ open, onOpenChange, racks, existing,
           b_end_rack_id: b.rack_id,
           b_end_description: b.description,
         });
+        await recordVersion("CablingRequest", created);
         toast({ title: "Request created", description: b.rack_id ? number : `${number} · waiting for port assignment` });
       }
       onOpenChange(false);

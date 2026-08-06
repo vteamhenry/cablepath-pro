@@ -14,6 +14,9 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger,
 } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/use-toast";
+import VersionHistoryDialog from "@/components/VersionHistoryDialog";
+import { recordVersion } from "@/lib/versioning";
+import { History } from "lucide-react";
 
 // Numeric sort key for a U-position string (first number found). -1 if none.
 const ruSortKey = (ru) => {
@@ -74,6 +77,7 @@ export default function Racks() {
   const [envFilter, setEnvFilter] = useState("all");
   const [selectedPort, setSelectedPort] = useState(null);
   const [selectedIface, setSelectedIface] = useState(null);
+  const [historyFor, setHistoryFor] = useState(null);
   const qc = useQueryClient();
 
   const { data, isLoading } = useQuery({
@@ -178,6 +182,7 @@ export default function Racks() {
         port_count,
         u_position: fd.get("u_position") || "",
       });
+      await recordVersion("Panel", panel);
       // Auto-generate ports
       const ports = Array.from({ length: port_count }, (_, i) => ({
         panel_id: panel.id,
@@ -379,6 +384,9 @@ export default function Racks() {
                             <span className={`text-[10px] mono uppercase px-1.5 py-0.5 rounded ${panel.side === "rear" ? "bg-violet-500/15 text-violet-300 border border-violet-500/25" : "bg-sky-500/15 text-sky-300 border border-sky-500/25"}`}>{panel.side || "front"}</span>
                             <div className="flex-1" />
                             <span className="text-[11px] mono text-muted-foreground">{putil.available}/{putil.total} free</span>
+                            <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setHistoryFor(panel)} title="Version history">
+                              <History className="w-3.5 h-3.5" />
+                            </Button>
                             <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-red-400" onClick={() => deletePanel(panel)}>
                               <Trash2 className="w-3.5 h-3.5" />
                             </Button>
@@ -451,6 +459,15 @@ export default function Racks() {
         panels={panels}
         ports={ports}
         onApply={bulkUpdatePorts}
+      />
+
+      <VersionHistoryDialog
+        entityType="Panel"
+        recordId={historyFor?.id}
+        current={historyFor}
+        open={!!historyFor}
+        onOpenChange={(o) => !o && setHistoryFor(null)}
+        onRestored={refresh}
       />
 
       <PortDetailDialog

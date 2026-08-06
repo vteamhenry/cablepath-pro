@@ -3,10 +3,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
 import { EnvBadge } from "@/lib/cabling";
-import { Plus, Cpu, Trash2, Pencil, Search, Shield, Server, HardDrive, Network, Download, Upload } from "lucide-react";
+import { Plus, Cpu, Trash2, Pencil, Search, Shield, Server, HardDrive, Network, Download, Upload, History } from "lucide-react";
 import DeviceFormDialog from "@/components/DeviceFormDialog";
 import ImportDevicesDialog from "@/components/ImportDevicesDialog";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import VersionHistoryDialog from "@/components/VersionHistoryDialog";
+import { recordVersion } from "@/lib/versioning";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/use-toast";
@@ -41,6 +43,7 @@ export default function Devices() {
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [historyFor, setHistoryFor] = useState(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ["devices-page"],
@@ -92,10 +95,12 @@ export default function Devices() {
     setBusy(true);
     try {
       if (editing) {
-        await base44.entities.Device.update(editing.id, payload);
+        const updated = await base44.entities.Device.update(editing.id, payload);
+        await recordVersion("Device", updated);
         toast({ title: "Device updated" });
       } else {
-        await base44.entities.Device.create(payload);
+        const created = await base44.entities.Device.create(payload);
+        await recordVersion("Device", created);
         toast({ title: "Device added" });
       }
       setFormOpen(false);
@@ -229,6 +234,9 @@ export default function Devices() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1">
+                      <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setHistoryFor(d)} title="Version history">
+                        <History className="w-3.5 h-3.5" />
+                      </Button>
                       <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => { setEditing(d); setFormOpen(true); }}>
                         <Pencil className="w-3.5 h-3.5" />
                       </Button>
@@ -254,6 +262,14 @@ export default function Devices() {
       <DeviceFormDialog open={formOpen} onOpenChange={(o) => { setFormOpen(o); if (!o) setEditing(null); }} device={editing} racks={data?.racks || []} onSaved={save} />
       <ImportDevicesDialog open={importOpen} onOpenChange={setImportOpen} onSaved={refresh} />
       <ConfirmDialog open={!!toDelete} onOpenChange={(o) => !o && setToDelete(null)} title="Delete device" description={toDelete ? `Remove ${toDelete.hostname} from the inventory?` : ""} busy={busy} onConfirm={remove} />
+      <VersionHistoryDialog
+        entityType="Device"
+        recordId={historyFor?.id}
+        current={historyFor}
+        open={!!historyFor}
+        onOpenChange={(o) => !o && setHistoryFor(null)}
+        onRestored={refresh}
+      />
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { StatusBadge, designCablingPath, designDirectPatch, buildPatchLabels, nextOrderNumber, EnvBadge, cableTypeLabel } from "@/lib/cabling";
-import { ArrowLeft, ArrowRight, Wand2, CheckCircle2, User, Calendar, Trash2, Loader2, Route } from "lucide-react";
+import { ArrowLeft, ArrowRight, Wand2, CheckCircle2, User, Calendar, Trash2, Loader2, Route, History } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/use-toast";
 import MultiHopDialog from "@/components/MultiHopDialog";
+import VersionHistoryDialog from "@/components/VersionHistoryDialog";
+import { recordVersion } from "@/lib/versioning";
 import FloorPlanView from "@/components/FloorPlanView";
 import { Map as MapIcon } from "lucide-react";
 
@@ -25,6 +27,7 @@ export default function RequestDetail() {
   const [multiHopOpen, setMultiHopOpen] = useState(false);
   const [selectedIntermediates, setSelectedIntermediates] = useState([]);
   const [directPrompt, setDirectPrompt] = useState(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: ["request-detail", id],
@@ -118,7 +121,8 @@ export default function RequestDetail() {
         await base44.entities.Port.update(p.id, { status: "reserved", label: p.label, connected_port_id: p.connected_port_id });
       }
       // Update request status
-      await base44.entities.CablingRequest.update(r.id, { status: "designed" });
+      const designedReq = await base44.entities.CablingRequest.update(r.id, { status: "designed" });
+      await recordVersion("CablingRequest", designedReq);
       const hopCount = result.connections.length;
       toast({ title: "Path designed", description: `${hopCount} hop${hopCount > 1 ? "s" : ""} routed via installed mapping` });
       setMultiHopOpen(false);
@@ -154,7 +158,8 @@ export default function RequestDetail() {
       for (const p of result.portsToReserve) {
         await base44.entities.Port.update(p.id, { status: "reserved", label: p.label, connected_port_id: p.connected_port_id });
       }
-      await base44.entities.CablingRequest.update(r.id, { status: "designed" });
+      const designedReq = await base44.entities.CablingRequest.update(r.id, { status: "designed" });
+      await recordVersion("CablingRequest", designedReq);
       toast({ title: "Direct patch applied", description: "1 hop · A→B direct" });
       qc.invalidateQueries(["request-detail", id]);
       qc.invalidateQueries(["requests-page"]);
@@ -167,14 +172,16 @@ export default function RequestDetail() {
   };
 
   const approve = async () => {
-    await base44.entities.CablingRequest.update(r.id, { status: "approved" });
+    const updatedReq = await base44.entities.CablingRequest.update(r.id, { status: "approved" });
+    await recordVersion("CablingRequest", updatedReq);
     toast({ title: "Request approved" });
     qc.invalidateQueries(["request-detail", id]);
     qc.invalidateQueries(["requests-page"]);
   };
 
   const markInProgress = async () => {
-    await base44.entities.CablingRequest.update(r.id, { status: "in_progress" });
+    const updatedReq = await base44.entities.CablingRequest.update(r.id, { status: "in_progress" });
+    await recordVersion("CablingRequest", updatedReq);
     // Mark connections installed
     for (const c of connections) {
       await base44.entities.Connection.update(c.id, { status: "installed" });
@@ -191,7 +198,8 @@ export default function RequestDetail() {
   };
 
   const complete = async () => {
-    await base44.entities.CablingRequest.update(r.id, { status: "completed" });
+    const updatedReq = await base44.entities.CablingRequest.update(r.id, { status: "completed" });
+    await recordVersion("CablingRequest", updatedReq);
     for (const c of connections) {
       await base44.entities.Connection.update(c.id, { status: "verified" });
     }
@@ -238,6 +246,9 @@ export default function RequestDetail() {
             <p className="text-sm text-muted-foreground mt-1 mono">{rackMap[r.a_end_rack_id]?.rack_code || "—"} → {rackMap[r.b_end_rack_id]?.rack_code || "—"}</p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setHistoryOpen(true)} variant="ghost" title="Version history">
+              <History className="w-4 h-4 mr-1" /> History
+            </Button>
             {r.status === "new" && (
               <>
                 <Button onClick={() => designPath()} disabled={designing} variant="outline">
@@ -329,6 +340,15 @@ export default function RequestDetail() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <VersionHistoryDialog
+        entityType="CablingRequest"
+        recordId={r.id}
+        current={r}
+        open={historyOpen}
+        onOpenChange={setHistoryOpen}
+        onRestored={() => qc.invalidateQueries(["request-detail", id])}
+      />
 
       {/* Endpoints */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
