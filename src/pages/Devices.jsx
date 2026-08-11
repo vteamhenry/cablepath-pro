@@ -239,8 +239,8 @@ export default function Devices() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1">
-                      <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setPortsFor(d)} title="View port details">
-                        <CircleDot className="w-3.5 h-3.5" />
+                      <Button size="icon" variant="ghost" className="h-8 w-8 text-accent hover:bg-accent/15 hover:text-accent" onClick={() => setPortsFor(d)} title="View port details">
+                        <CircleDot className="w-4 h-4" />
                       </Button>
                       <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setHistoryFor(d)} title="Version history">
                         <History className="w-3.5 h-3.5" />
