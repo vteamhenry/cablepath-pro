@@ -3,8 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
 import { EnvBadge } from "@/lib/cabling";
-import { Plus, Cpu, Trash2, Pencil, Search, Shield, Server, HardDrive, Network, Download, Upload, History, Router, Cable, Scale } from "lucide-react";
+import { Plus, Cpu, Trash2, Pencil, Search, Shield, Server, HardDrive, Network, Download, Upload, History, Router, Cable, Scale, CircleDot } from "lucide-react";
 import DeviceFormDialog from "@/components/DeviceFormDialog";
+import DevicePortDetailsDialog from "@/components/DevicePortDetailsDialog";
 import ImportDevicesDialog from "@/components/ImportDevicesDialog";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import VersionHistoryDialog from "@/components/VersionHistoryDialog";
@@ -47,6 +48,7 @@ export default function Devices() {
   const [exporting, setExporting] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [historyFor, setHistoryFor] = useState(null);
+  const [portsFor, setPortsFor] = useState(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ["devices-page"],
@@ -237,6 +239,9 @@ export default function Devices() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1">
+                      <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setPortsFor(d)} title="View port details">
+                        <CircleDot className="w-3.5 h-3.5" />
+                      </Button>
                       <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setHistoryFor(d)} title="Version history">
                         <History className="w-3.5 h-3.5" />
                       </Button>
@@ -273,6 +278,7 @@ export default function Devices() {
         onOpenChange={(o) => !o && setHistoryFor(null)}
         onRestored={refresh}
       />
+      <DevicePortDetailsDialog device={portsFor} racks={data?.racks || []} onClose={() => setPortsFor(null)} />
     </div>
   );
 }
