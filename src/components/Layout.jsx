@@ -1,10 +1,8 @@
 import React, { useState } from "react";
-import { Outlet, NavLink, useLocation } from "react-router-dom";
-import { base44 } from "@/api/base44Client";
-import { useQuery } from "@tanstack/react-query";
+import { Outlet, NavLink } from "react-router-dom";
 import {
   LayoutDashboard, Server, Cable, Gauge, Map as MapIcon,
-  Network, ChevronRight, Activity, Menu, X, Cpu, Copy
+  Network, ChevronRight, Menu, X, Cpu, Copy
 } from "lucide-react";
 
 const navItems = [
@@ -18,20 +16,7 @@ const navItems = [
 ];
 
 export default function Layout() {
-  const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { data: stats } = useQuery({
-    queryKey: ["layout-stats"],
-    queryFn: async () => {
-      const [racks, requests, workOrders] = await Promise.all([
-        base44.entities.Rack.list(),
-        base44.entities.CablingRequest.list("-created_date", 5),
-        base44.entities.WorkOrder.filter({ status: "in_progress" }),
-      ]);
-      return { racks: racks.length, newRequests: requests.length, activeWO: workOrders.length };
-    },
-    refetchInterval: 30000,
-  });
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -78,7 +63,7 @@ export default function Layout() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <SidebarContent stats={stats} location={location} onNavigate={() => setMobileOpen(false)} />
+            <SidebarContent onNavigate={() => setMobileOpen(false)} />
           </aside>
         </div>
       )}
@@ -86,7 +71,7 @@ export default function Layout() {
       {/* Desktop layout */}
       <div className="lg:flex min-h-screen">
         <aside className="hidden lg:flex w-64 shrink-0 border-r border-border bg-sidebar/60 backdrop-blur-xl flex-col h-screen sticky top-0">
-          <SidebarContent stats={stats} location={location} />
+          <SidebarContent />
         </aside>
 
         {/* Main */}
@@ -100,7 +85,7 @@ export default function Layout() {
   );
 }
 
-function SidebarContent({ stats, onNavigate }) {
+function SidebarContent({ onNavigate }) {
   return (
     <>
       <div className="px-6 py-6 border-b border-border hidden lg:block">
@@ -140,31 +125,12 @@ function SidebarContent({ stats, onNavigate }) {
         })}
       </nav>
 
-      <div className="px-4 py-4 border-t border-border space-y-3">
-        <div className="tech-card rounded-lg p-3 space-y-2">
-          <div className="flex items-center gap-2 text-[10px] mono text-muted-foreground tracking-widest uppercase">
-            <Activity className="w-3 h-3 text-accent" /> Live Status
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <Stat label="RACKS" value={stats?.racks ?? "—"} />
-            <Stat label="REQ" value={stats?.newRequests ?? "—"} />
-            <Stat label="WO" value={stats?.activeWO ?? "—"} />
-          </div>
-        </div>
+      <div className="px-4 py-4 border-t border-border">
         <div className="flex items-center gap-2 px-1 text-[10px] mono text-muted-foreground">
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
           SYSTEM ONLINE
         </div>
       </div>
     </>
-  );
-}
-
-function Stat({ label, value }) {
-  return (
-    <div className="bg-muted/40 rounded-md px-2 py-1.5">
-      <div className="text-[9px] mono text-muted-foreground tracking-wider">{label}</div>
-      <div className="text-sm mono font-semibold">{value}</div>
-    </div>
   );
 }
