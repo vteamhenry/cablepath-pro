@@ -3,13 +3,14 @@ import { Outlet, NavLink, useLocation } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { useQuery } from "@tanstack/react-query";
 import {
-  LayoutDashboard, Server, Cable, Gauge,
+  LayoutDashboard, Server, Cable, Gauge, Map as MapIcon,
   Network, ChevronRight, Activity, Menu, X, Cpu, Copy
 } from "lucide-react";
 
 const navItems = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/racks", label: "Racks Layout", icon: Server },
+  { to: "/rack-map", label: "Rack Map", icon: MapIcon },
   { to: "/requests", label: "Connection Requests", icon: Cable },
   { to: "/capacity", label: "Capacity", icon: Gauge },
   { to: "/devices", label: "Devices", icon: Cpu },

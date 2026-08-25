@@ -22,6 +22,7 @@ import RequestDetail from '@/pages/RequestDetail';
 import Capacity from '@/pages/Capacity';
 import Devices from '@/pages/Devices';
 import DuplicatePorts from '@/pages/DuplicatePorts';
+import RackMap from '@/pages/RackMap';
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, navigateToLogin } = useAuth();
@@ -58,6 +59,7 @@ const AuthenticatedApp = () => {
           <Route path="/requests/:id" element={<RequestDetail />} />
           <Route path="/capacity" element={<Capacity />} />
           <Route path="/devices" element={<Devices />} />
+          <Route path="/rack-map" element={<RackMap />} />
           <Route path="/duplicate-ports" element={<DuplicatePorts />} />
         </Route>
       </Route>
