@@ -137,20 +137,22 @@ export default function RackMap() {
         <div className="h-8 w-48 bg-muted/40 rounded animate-pulse" />
       ) : rows.length ? (
         <div className="tech-card rounded-xl overflow-hidden">
-          <div className="grid grid-cols-[180px_1fr_120px] gap-4 px-5 py-3 border-b border-border text-[11px] mono text-muted-foreground uppercase tracking-wider">
-            <div>Shortform (Label)</div>
-            <div>Full Name</div>
+          <div className="grid grid-cols-[180px_160px_120px_1fr] gap-4 px-5 py-3 border-b border-border text-[11px] mono text-muted-foreground uppercase tracking-wider">
+            <div>Shortform</div>
+            <div>Data Center</div>
             <div>Environment</div>
+            <div>Full Name</div>
           </div>
           <div className="divide-y divide-border/60">
             {rows.map((r) => (
-              <div key={r.id} className="grid grid-cols-[180px_1fr_120px] gap-4 px-5 py-3 items-center hover:bg-muted/20 transition-colors">
+              <div key={r.id} className="grid grid-cols-[180px_160px_120px_1fr] gap-4 px-5 py-3 items-center hover:bg-muted/20 transition-colors">
                 <div className="flex items-center gap-2">
                   <Map className="w-3.5 h-3.5 text-accent shrink-0" />
                   <span className="mono font-semibold text-sm">{r.rack_code}</span>
                 </div>
-                <div className="text-sm text-muted-foreground truncate">{rackFullName(r)}</div>
+                <div className="text-sm text-muted-foreground truncate">{r.data_center || "—"}</div>
                 <div>{r.environment && <EnvBadge environment={r.environment} />}</div>
+                <div className="text-sm text-muted-foreground truncate">{rackFullName(r)}</div>
               </div>
             ))}
           </div>
