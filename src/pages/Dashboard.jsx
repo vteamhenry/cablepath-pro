@@ -15,7 +15,7 @@ export default function Dashboard() {
       const [racks, panels, ports, requests] = await Promise.all([
         base44.entities.Rack.list(),
         base44.entities.Panel.list(),
-        base44.entities.Port.list(5000),
+        base44.entities.Port.list(20000),
         base44.entities.CablingRequest.list("-created_date", 50),
       ]);
       return { racks, panels, ports, requests };
