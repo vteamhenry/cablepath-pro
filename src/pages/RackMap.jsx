@@ -1,10 +1,13 @@
 import React, { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
 import { EnvBadge, ENVIRONMENTS } from "@/lib/cabling";
-import { Map, Search } from "lucide-react";
+import { Map, Search, Download, FileSpreadsheet } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/use-toast";
+import ImportRackMapDialog from "@/components/ImportRackMapDialog";
 
 // Build a human-readable full name from a rack's location fields.
 const rackFullName = (r) => {
@@ -22,6 +25,35 @@ const rackFullName = (r) => {
 export default function RackMap() {
   const [envFilter, setEnvFilter] = useState("all");
   const [query, setQuery] = useState("");
+  const [importOpen, setImportOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const qc = useQueryClient();
+
+  const exportMap = async () => {
+    setExporting(true);
+    try {
+      const res = await base44.functions.invoke("exportRackMap", {});
+      const data = res.data || res;
+      if (data?.error) throw new Error(data.error);
+      const binary = atob(data.file);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = data.filename || "rack-map.xlsx";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast({ title: "Export ready", description: `${data.count ?? 0} racks exported` });
+    } catch (err) {
+      toast({ title: "Export failed", description: err.message, variant: "destructive" });
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const { data, isLoading } = useQuery({
     queryKey: ["rack-map"],
@@ -61,6 +93,16 @@ export default function RackMap() {
       <PageHeader
         title="Rack Map"
         subtitle="Rack shortform ↔ full name reference"
+        action={
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+              <FileSpreadsheet className="w-4 h-4 mr-1" /> Import
+            </Button>
+            <Button size="sm" variant="outline" onClick={exportMap} disabled={exporting}>
+              <Download className="w-4 h-4 mr-1" /> {exporting ? "Exporting…" : "Export"}
+            </Button>
+          </div>
+        }
       />
 
       <div className="flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
@@ -119,6 +161,15 @@ export default function RackMap() {
           <p className="text-sm">No racks match your filter.</p>
         </div>
       )}
+
+      <ImportRackMapDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        onDone={(r) => {
+          toast({ title: "Rack map imported", description: `${r?.racksCreated || 0} created · ${r?.racksUpdated || 0} updated` });
+          qc.invalidateQueries(["rack-map"]);
+        }}
+      />
     </div>
   );
 }
