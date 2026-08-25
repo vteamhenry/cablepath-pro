@@ -139,30 +139,15 @@ export default async function(req) {
     };
     const rackId = (fullName, code) => resolveRack(fullName, code)?.id;
 
-    // Create missing racks (full_name is the unique identity).
-    const racksToCreate = [];
+    // Racks are master data managed via the Rack Map import; the port mapping
+    // only wires panels/ports/connections between existing racks. Hops whose
+    // rack cannot be resolved by full name (or code fallback) are skipped
+    // rather than auto-created, so a missing/blank full name never fails import.
+    let newRacks = 0;
+    let racksUnresolved = 0;
     for (const key of Object.keys(rackSet)) {
       const info = rackSet[key];
-      if (resolveRack(info.fullName, info.code)) continue;
-      if (!info.fullName) continue; // cannot create without a full name
-      racksToCreate.push({
-        rack_code: info.code,
-        full_name: info.fullName,
-        row: info.row?.row || info.code,
-        position: info.row?.position,
-        description: "Imported from mapping file",
-        location: "Imported",
-      });
-    }
-    let newRacks = 0;
-    if (racksToCreate.length) {
-      const created = await admin.entities.Rack.bulkCreate(racksToCreate);
-      created.forEach((r) => {
-        const k = nameKey(r.full_name);
-        if (k) rackByFullName[k] = r;
-        if (!rackByCode[r.rack_code]) rackByCode[r.rack_code] = r;
-      });
-      newRacks = created.length;
+      if (!resolveRack(info.fullName, info.code)) racksUnresolved++;
     }
 
     // Panels: resolve by rack_id + u_position (rack_id is unique per rack, so
@@ -320,6 +305,7 @@ export default async function(req) {
       rowsParsed: parsed.length,
       rowsSkipped: skipped,
       racksCreated: newRacks,
+      racksUnresolved,
       panelsCreated: newPanels,
       panelsSideUpdated,
       faceConflicts,
