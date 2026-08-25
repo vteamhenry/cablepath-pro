@@ -19,9 +19,7 @@ import Dashboard from '@/pages/Dashboard';
 import Racks from '@/pages/Racks';
 import Requests from '@/pages/Requests';
 import RequestDetail from '@/pages/RequestDetail';
-import WorkOrders from '@/pages/WorkOrders';
 import Capacity from '@/pages/Capacity';
-import Inventory from '@/pages/Inventory';
 import Devices from '@/pages/Devices';
 import DuplicatePorts from '@/pages/DuplicatePorts';
 
@@ -58,9 +56,7 @@ const AuthenticatedApp = () => {
           <Route path="/racks" element={<Racks />} />
           <Route path="/requests" element={<Requests />} />
           <Route path="/requests/:id" element={<RequestDetail />} />
-          <Route path="/work-orders" element={<WorkOrders />} />
           <Route path="/capacity" element={<Capacity />} />
-          <Route path="/inventory" element={<Inventory />} />
           <Route path="/devices" element={<Devices />} />
           <Route path="/duplicate-ports" element={<DuplicatePorts />} />
         </Route>
