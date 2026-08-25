@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/use-toast";
 import VersionHistoryDialog from "@/components/VersionHistoryDialog";
+import CableTypeUtilization from "@/components/CableTypeUtilization";
 import { recordVersion } from "@/lib/versioning";
 import { History } from "lucide-react";
 
@@ -334,7 +335,6 @@ export default function Racks() {
             .slice().sort((a, b) => ruSortKey(b.ru) - ruSortKey(a.ru));
           const rackPortIds = rackPanels.flatMap((p) => ports.filter((po) => po.panel_id === p.id).map((po) => po.id));
           const rackPorts = ports.filter((po) => rackPortIds.includes(po.id));
-          const util = portUtilization(rackPorts);
           const isOpen = expanded === rack.id;
           // Mixed list of panels + devices, sorted by U descending.
           const rackItems = [
@@ -364,10 +364,7 @@ export default function Racks() {
                     <span className="truncate">{rack.full_name || [rack.data_center, rack.data_hall, rack.cage].filter(Boolean).join(" / ") || rack.location}</span>
                   </div>
                 </div>
-                <div className="flex items-center gap-4">
-                  <UtilBar util={util} />
-                  <span className="mono text-sm text-muted-foreground">{util.pct}%</span>
-                </div>
+                <CableTypeUtilization rackPanels={rackPanels} rackPorts={rackPorts} />
               </button>
 
               {isOpen && (
@@ -555,21 +552,6 @@ function DeviceInterfaceGrid({ ifaces, onPick }) {
         >
           {it.iface || "—"}
         </button>
-      ))}
-    </div>
-  );
-}
-
-function UtilBar({ util }) {
-  const segments = [
-    { w: util.used, color: "bg-blue-500" },
-    { w: util.reserved, color: "bg-amber-500" },
-    { w: util.faulty, color: "bg-red-500" },
-  ];
-  return (
-    <div className="w-28 h-2 rounded-full bg-muted/40 overflow-hidden flex">
-      {segments.map((s, i) => s.w > 0 && (
-        <div key={i} className={s.color} style={{ width: `${(s.w / util.total) * 100}%` }} />
       ))}
     </div>
   );
