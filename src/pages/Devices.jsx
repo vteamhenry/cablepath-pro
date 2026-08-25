@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { PageHeader } from "@/pages/Dashboard";
 import { EnvBadge } from "@/lib/cabling";
-import { Plus, Cpu, Trash2, Pencil, Search, Shield, Server, HardDrive, Network, Download, Upload, History, Router, Cable, Scale, CircleDot } from "lucide-react";
+import { Plus, Cpu, Trash2, Pencil, Search, Shield, Server, HardDrive, Network, Download, Upload, History, Router, Cable, Scale, CircleDot, Wifi } from "lucide-react";
 import DeviceFormDialog from "@/components/DeviceFormDialog";
 import DevicePortDetailsDialog from "@/components/DevicePortDetailsDialog";
 import ImportDevicesDialog from "@/components/ImportDevicesDialog";
@@ -22,6 +22,7 @@ const DEVICE_TYPES = [
   { value: "router", label: "Router", icon: Router, color: "bg-blue-500/15 text-blue-300 border-blue-500/25" },
   { value: "san_switch", label: "SAN Switch", icon: Cable, color: "bg-cyan-500/15 text-cyan-300 border-cyan-500/25" },
   { value: "load_balancer", label: "Load Balancer", icon: Scale, color: "bg-teal-500/15 text-teal-300 border-teal-500/25" },
+  { value: "modem", label: "Modem", icon: Wifi, color: "bg-amber-500/15 text-amber-300 border-amber-500/25" },
 ];
 
 const ENV_FILTERS = ["all", "PRD", "UAT", "DR"];
@@ -182,7 +183,7 @@ export default function Devices() {
       />
 
       {/* Type summary */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3">
         <SummaryCard label="Total" value={counts.all} active={typeFilter === "all"} onClick={() => setTypeFilter("all")} />
         {DEVICE_TYPES.map((t) => (
           <SummaryCard key={t.value} label={t.label + "s"} value={counts[t.value] || 0} active={typeFilter === t.value} onClick={() => setTypeFilter(t.value)} icon={t.icon} />

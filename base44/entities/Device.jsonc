@@ -22,10 +22,11 @@
         "storage",
         "router",
         "san_switch",
-        "load_balancer"
+        "load_balancer",
+        "modem"
       ],
       "default": "switch",
-      "description": "switch / firewall / server / storage / router / san switch / load balancer"
+      "description": "switch / firewall / server / storage / router / san switch / load balancer / modem"
     },
     "environment": {
       "type": "string",

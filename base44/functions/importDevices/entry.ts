@@ -2,7 +2,7 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 import * as XLSX from 'npm:xlsx@0.18.5';
 import { listAll, listAllStable, assertSafeFileUrl } from "../../shared/importUtils.ts";
 
-const DEVICE_TYPES = ["switch", "firewall", "server", "storage", "router", "san_switch", "load_balancer"];
+const DEVICE_TYPES = ["switch", "firewall", "server", "storage", "router", "san_switch", "load_balancer", "modem"];
 const ENVS = ["PRD", "UAT", "DR"];
 
 // Normalize a header cell to a comparable key (lowercase, alnum only).
@@ -36,6 +36,7 @@ function mapDeviceType(v) {
   if (s.includes("fw") || s.includes("fire")) return "firewall";
   if (s.includes("stor")) return "storage";
   if (s.includes("serv")) return "server";
+  if (s.includes("modem")) return "modem";
   if (s.includes("switch")) return "switch";
   return "switch";
 }

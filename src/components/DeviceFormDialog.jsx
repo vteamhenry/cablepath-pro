@@ -17,6 +17,7 @@ const DEVICE_TYPES = [
   { value: "router", label: "Router" },
   { value: "san_switch", label: "SAN Switch" },
   { value: "load_balancer", label: "Load Balancer" },
+  { value: "modem", label: "Modem" },
 ];
 
 // Parse an RU/U-position string ("40-42", "40,41", "40-42,45") into a Set of unit numbers.
