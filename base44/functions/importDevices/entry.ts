@@ -110,10 +110,11 @@ export default async function(req) {
       const rackCode = String(get("rack") || "").trim().toUpperCase();
       const rack = rackCode ? (rackByCode[rackCode] || null) : null;
       if (rackCode && !rack) unmatchedRack++;
+      const deviceType = mapDeviceType(get("device_type"));
       const patch = {
         hostname,
         alt_hostname: String(get("alt_hostname") || "").trim(),
-        device_type: mapDeviceType(get("device_type")),
+        device_type: deviceType,
         environment: mapEnv(get("environment") || (rack ? rack.environment : "")),
         rack_id: rack ? rack.id : null,
         ru: String(get("ru") || "").trim(),
@@ -121,7 +122,7 @@ export default async function(req) {
         model: String(get("model") || "").trim(),
         serial_number: String(get("serial_number") || "").trim(),
         cable_side: mapSide(get("cable_side")),
-        port_prefix: mapDeviceType(get("device_type")) === "switch" ? String(get("port_prefix") || "").trim() : "",
+        port_prefix: deviceType === "switch" ? String(get("port_prefix") || "").trim() : "",
         notes: String(get("notes") || "").trim(),
       };
       const existing = deviceByHost[key];
