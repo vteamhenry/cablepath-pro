@@ -361,7 +361,7 @@ export default function Racks() {
                   <div className="text-[11px] mono text-muted-foreground mt-0.5 flex items-center gap-2 flex-wrap">
                     <span>{rackPanels.length} panels · {rackDevices.length} devices · {rackPorts.length} ports</span>
                     <span className="text-border">·</span>
-                    <span className="truncate">{[rack.data_center, rack.data_hall, rack.cage].filter(Boolean).join(" / ") || rack.location}</span>
+                    <span className="truncate">{rack.full_name || [rack.data_center, rack.data_hall, rack.cage].filter(Boolean).join(" / ") || rack.location}</span>
                   </div>
                 </div>
                 <div className="flex items-center gap-4">
