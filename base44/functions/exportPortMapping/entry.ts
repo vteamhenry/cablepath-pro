@@ -8,7 +8,9 @@ const HEADERS = [
   "Connection",
   "Connection_Name",
   "Alternative_Connection_Name",
+  "Source_Environment",
   "Source_Port",
+  "Destination_Environment",
   "Destination_Port",
   "Cable_Type",
   "Source_Face",
@@ -80,12 +82,14 @@ export default async function(req) {
         out[HEADERS[0]] = connCol;
         out[HEADERS[1]] = c.label || connCol;
         out[HEADERS[2]] = c.alt_label || "";
-        out[HEADERS[3]] = sourcePort;
-        out[HEADERS[4]] = destPort;
-        out[HEADERS[5]] = abbr;
-        out[HEADERS[6]] = cap(fromPanel.side);
-        out[HEADERS[7]] = cap(toPanel.side);
-        out[HEADERS[8]] = used ? "Y" : "N";
+        out[HEADERS[3]] = fromRack.environment || "";
+        out[HEADERS[4]] = sourcePort;
+        out[HEADERS[5]] = toRack.environment || "";
+        out[HEADERS[6]] = destPort;
+        out[HEADERS[7]] = abbr;
+        out[HEADERS[8]] = cap(fromPanel.side);
+        out[HEADERS[9]] = cap(toPanel.side);
+        out[HEADERS[10]] = used ? "Y" : "N";
         return out;
       })
       .filter(Boolean);

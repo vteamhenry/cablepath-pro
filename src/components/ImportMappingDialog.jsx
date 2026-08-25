@@ -41,7 +41,7 @@ export default function ImportMappingDialog({ open, onOpenChange, onDone }) {
             <FileSpreadsheet className="w-4 h-4 text-accent" /> Import Panel-to-Panel Mapping
           </DialogTitle>
           <DialogDescription className="text-muted-foreground">
-            Upload an XLSX with columns: Connection, Connection_Name, Source_Port, Destination_Port, Cable_Type, Status.
+            Upload an XLSX with columns: Connection, Connection_Name, Source_Environment, Source_Port, Destination_Environment, Destination_Port, Cable_Type, Status.
             Port codes must follow the <span className="mono">[prefix][Rack][U##][P##]</span> format (e.g. MM4AB05U53P01).
           </DialogDescription>
         </DialogHeader>
