@@ -23,13 +23,12 @@ export default function Layout() {
   const { data: stats } = useQuery({
     queryKey: ["layout-stats"],
     queryFn: async () => {
-      const [racks, requests, workOrders, ports] = await Promise.all([
+      const [racks, requests, workOrders] = await Promise.all([
         base44.entities.Rack.list(),
         base44.entities.CablingRequest.list("-created_date", 5),
         base44.entities.WorkOrder.filter({ status: "in_progress" }),
-        base44.entities.Port.list(500),
       ]);
-      return { racks: racks.length, newRequests: requests.length, activeWO: workOrders.length, ports: ports.length };
+      return { racks: racks.length, newRequests: requests.length, activeWO: workOrders.length };
     },
     refetchInterval: 30000,
   });
@@ -148,7 +147,6 @@ function SidebarContent({ stats, onNavigate }) {
           </div>
           <div className="grid grid-cols-2 gap-2">
             <Stat label="RACKS" value={stats?.racks ?? "—"} />
-            <Stat label="PORTS" value={stats?.ports ?? "—"} />
             <Stat label="REQ" value={stats?.newRequests ?? "—"} />
             <Stat label="WO" value={stats?.activeWO ?? "—"} />
           </div>
