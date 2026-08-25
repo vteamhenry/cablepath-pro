@@ -2,19 +2,10 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 import * as XLSX from 'npm:xlsx@0.18.5';
 import { mapCableType, rowOf, listAll, listAllStable, assertSafeFileUrl } from "../../shared/importUtils.ts";
 
-const ENVS = ["PRD", "UAT", "DR"];
+const nameKey = (s) => String(s || "").trim().toLowerCase();
 
-function normEnv(e) {
-  const s = String(e || "").toUpperCase().trim();
-  if (ENVS.includes(s)) return s;
-  if (s.includes("PROD")) return "PRD";
-  if (s.includes("UAT")) return "UAT";
-  if (s.includes("DR")) return "DR";
-  return s; // may be "" for legacy files
-}
-
-// Read a source/destination environment from a row, trying common header spellings.
-function readEnv(row, primary, ...alt) {
+// Read a source/destination rack full name from a row, trying common header spellings.
+function readName(row, primary, ...alt) {
   if (row[primary] != null && String(row[primary]).trim()) return row[primary];
   for (const k of alt) {
     if (row[k] != null && String(row[k]).trim()) return row[k];
@@ -78,7 +69,7 @@ export default async function(req) {
 
     const admin = base44.asServiceRole;
 
-    // ---- Parse every row into structured hop records (now env-aware) ----
+    // ---- Parse every row into structured hop records (rack resolved by full name) ----
     const parsed = [];
     let skipped = 0;
     for (const row of rows) {
@@ -92,33 +83,33 @@ export default async function(req) {
       const used = adj ? adj === "Y" : String(row.Status || "").toLowerCase() === "used";
       const srcFace = normalizeFace(row.Source_Face);
       const dstFace = normalizeFace(row.Dest_Face);
-      const srcEnv = normEnv(readEnv(row, "Source_Environment", "Source_Env", "Src_Environment", "Src_Env"));
-      const dstEnv = normEnv(readEnv(row, "Destination_Environment", "Destination_Env", "Dest_Environment", "Dst_Environment"));
+      const srcFullName = String(readName(row, "Source_Rack_Full_Name", "Source_Full_Name", "Src_Rack_Full_Name", "Source_RackName")).trim();
+      const dstFullName = String(readName(row, "Destination_Rack_Full_Name", "Destination_Full_Name", "Dest_Rack_Full_Name", "Destination_RackName")).trim();
       parsed.push({
-        srcRack: conn.srcRack, srcU: src.uPosition, srcPort: src.portNumber, srcCode: row.Source_Port, srcFace, srcEnv,
-        dstRack: conn.dstRack, dstU: dst.uPosition, dstPort: dst.portNumber, dstCode: row.Destination_Port, dstFace, dstEnv,
+        srcRack: conn.srcRack, srcU: src.uPosition, srcPort: src.portNumber, srcCode: row.Source_Port, srcFace, srcFullName,
+        dstRack: conn.dstRack, dstU: dst.uPosition, dstPort: dst.portNumber, dstCode: row.Destination_Port, dstFace, dstFullName,
         cableType, used,
         label: row.Connection_Name || row.Connection || `${conn.srcRack}-${conn.dstRack}#${src.portNumber}`,
         altLabel: row.Alternative_Connection_Name || "",
       });
     }
 
-    // ---- Collect unique racks / panels / ports (keyed by env|rack to handle
-    //      duplicated shortforms across environments) ----
-    const rackSet = {}; // "env|code" -> { env, code, row }
-    const panelSet = {}; // "env|code|u|type" -> { env, rackCode, uPosition, type, maxPort, faces }
-    const portSet = {};  // "env|code|u|type|portNumber" -> { panelKey, portNumber, label, status }
+    // ---- Collect unique racks / panels / ports (keyed by rack full name, the
+    //      true unique identity, so duplicate shortforms don't collide) ----
+    const rackSet = {}; // fullNameKey -> { fullName, code, row }
+    const panelSet = {}; // "fullNameKey|u|type" -> { fullName, rackCode, uPosition, type, maxPort, faces }
+    const portSet = {};  // "fullNameKey|u|type|portNumber" -> { panelKey, portNumber, label, status }
 
     for (const p of parsed) {
-      const sk = `${p.srcEnv}|${p.srcRack}`;
-      const dk = `${p.dstEnv}|${p.dstRack}`;
-      rackSet[sk] = { env: p.srcEnv, code: p.srcRack, row: rowOf(p.srcRack) };
-      rackSet[dk] = { env: p.dstEnv, code: p.dstRack, row: rowOf(p.dstRack) };
+      const sk = nameKey(p.srcFullName) || p.srcRack;
+      const dk = nameKey(p.dstFullName) || p.dstRack;
+      rackSet[sk] = { fullName: p.srcFullName, code: p.srcRack, row: rowOf(p.srcRack) };
+      rackSet[dk] = { fullName: p.dstFullName, code: p.dstRack, row: rowOf(p.dstRack) };
 
-      const srcPk = `${p.srcEnv}|${p.srcRack}|${p.srcU}|${p.cableType}`;
-      const dstPk = `${p.dstEnv}|${p.dstRack}|${p.dstU}|${p.cableType}`;
-      if (!panelSet[srcPk]) panelSet[srcPk] = { env: p.srcEnv, rackCode: p.srcRack, uPosition: p.srcU, type: p.cableType, maxPort: 0, faces: {} };
-      if (!panelSet[dstPk]) panelSet[dstPk] = { env: p.dstEnv, rackCode: p.dstRack, uPosition: p.dstU, type: p.cableType, maxPort: 0, faces: {} };
+      const srcPk = `${sk}|${p.srcU}|${p.cableType}`;
+      const dstPk = `${dk}|${p.dstU}|${p.cableType}`;
+      if (!panelSet[srcPk]) panelSet[srcPk] = { fullName: p.srcFullName, rackCode: p.srcRack, uPosition: p.srcU, type: p.cableType, maxPort: 0, faces: {} };
+      if (!panelSet[dstPk]) panelSet[dstPk] = { fullName: p.dstFullName, rackCode: p.dstRack, uPosition: p.dstU, type: p.cableType, maxPort: 0, faces: {} };
       panelSet[srcPk].faces[p.srcFace] = (panelSet[srcPk].faces[p.srcFace] || 0) + 1;
       panelSet[dstPk].faces[p.dstFace] = (panelSet[dstPk].faces[p.dstFace] || 0) + 1;
       panelSet[srcPk].maxPort = Math.max(panelSet[srcPk].maxPort, p.srcPort);
@@ -133,30 +124,30 @@ export default async function(req) {
 
     // ---- Load existing infrastructure ----
     const existingRacks = await listAll(admin.entities.Rack);
-    // env-aware lookup; fall back to code-only for legacy files without env.
-    const rackByEnvCode = {}; // "PRD|AB05" -> rack
-    const rackByCode = {};   // "AB05" -> rack (first match)
+    // Resolve by full name (unique identity); fall back to rack_code for legacy files.
+    const rackByFullName = {}; // nameKey(full_name) -> rack
+    const rackByCode = {};   // rack_code -> rack (first match)
     existingRacks.forEach((r) => {
-      const e = normEnv(r.environment);
-      rackByEnvCode[`${e}|${r.rack_code}`] = r;
+      const k = nameKey(r.full_name);
+      if (k) rackByFullName[k] = r;
       if (!rackByCode[r.rack_code]) rackByCode[r.rack_code] = r;
     });
-    const resolveRack = (env, code) => {
-      const e = normEnv(env);
-      if (e && rackByEnvCode[`${e}|${code}`]) return rackByEnvCode[`${e}|${code}`];
+    const resolveRack = (fullName, code) => {
+      const k = nameKey(fullName);
+      if (k && rackByFullName[k]) return rackByFullName[k];
       return rackByCode[code] || null;
     };
-    const rackId = (env, code) => resolveRack(env, code)?.id;
+    const rackId = (fullName, code) => resolveRack(fullName, code)?.id;
 
-    // Create missing racks (env-aware so duplicate shortforms don't collide).
+    // Create missing racks (full_name is the unique identity).
     const racksToCreate = [];
     for (const key of Object.keys(rackSet)) {
       const info = rackSet[key];
-      if (resolveRack(info.env, info.code)) continue;
+      if (resolveRack(info.fullName, info.code)) continue;
+      if (!info.fullName) continue; // cannot create without a full name
       racksToCreate.push({
         rack_code: info.code,
-        full_name: info.env ? `${info.env} · ${info.code}` : info.code,
-        environment: info.env || "PRD",
+        full_name: info.fullName,
         row: info.row?.row || info.code,
         position: info.row?.position,
         description: "Imported from mapping file",
@@ -167,15 +158,15 @@ export default async function(req) {
     if (racksToCreate.length) {
       const created = await admin.entities.Rack.bulkCreate(racksToCreate);
       created.forEach((r) => {
-        const e = normEnv(r.environment);
-        rackByEnvCode[`${e}|${r.rack_code}`] = r;
+        const k = nameKey(r.full_name);
+        if (k) rackByFullName[k] = r;
         if (!rackByCode[r.rack_code]) rackByCode[r.rack_code] = r;
       });
       newRacks = created.length;
     }
 
-    // Panels: resolve by rack_id + u_position (rack_id is unique per environment,
-    // so this disambiguates duplicate shortforms without relying on panel_code).
+    // Panels: resolve by rack_id + u_position (rack_id is unique per rack, so
+    // duplicate shortforms across racks don't collide).
     const existingPanels = await listAll(admin.entities.Panel);
     const panelByRackU = {}; // "rackId|uPosition" -> panel
     existingPanels.forEach((p) => { panelByRackU[`${p.rack_id}|${p.u_position}`] = p; });
@@ -183,10 +174,10 @@ export default async function(req) {
     const panelsToCreate = [];
     const panelSideUpdates = [];
     const faceConflicts = [];
-    const panelIdByKey = {}; // env|code|u|type -> panel id
+    const panelIdByKey = {}; // fullNameKey|u|type -> panel id
     for (const key of Object.keys(panelSet)) {
       const pnl = panelSet[key];
-      const rid = rackId(pnl.env, pnl.rackCode);
+      const rid = rackId(pnl.fullName, pnl.rackCode);
       const panelCode = `${pnl.rackCode}-${pnl.uPosition}`;
       const side = dominantFace(pnl.faces);
       if (Object.keys(pnl.faces).length > 1) {
@@ -218,11 +209,11 @@ export default async function(req) {
       newPanels = created.length;
     }
     // Resolve panel ids for every panelSet key (existing + newly created) via
-    // rack_id|u_position, which is unique per environment.
+    // rack_id|u_position, which is unique per rack.
     for (const key of Object.keys(panelSet)) {
       if (panelIdByKey[key]) continue;
       const pnl = panelSet[key];
-      const rid = rackId(pnl.env, pnl.rackCode);
+      const rid = rackId(pnl.fullName, pnl.rackCode);
       if (!rid) continue;
       const p = panelByRackU[`${rid}|${pnl.uPosition}`];
       if (p) panelIdByKey[key] = p.id;
@@ -237,14 +228,14 @@ export default async function(req) {
       }
     }
 
-    // Ports keyed by "panel_id|port_number" (env-safe via panel_id).
+    // Ports keyed by "panel_id|port_number" (rack-safe via panel_id).
     const existingPorts = await listAllStable(admin.entities.Port);
     const portIdByPanelPort = {};
     existingPorts.forEach((p) => { portIdByPanelPort[`${p.panel_id}|${p.port_number}`] = p.id; });
 
     const portsToCreate = [];
     const seenDupKey = new Set();
-    const portIdByKey = {}; // env|code|u|type|portNumber -> id (filled below)
+    const portIdByKey = {}; // fullNameKey|u|type|portNumber -> id (filled below)
     for (const key of Object.keys(portSet)) {
       const pt = portSet[key];
       const panelId = panelIdByKey[pt.panelKey];
@@ -268,7 +259,7 @@ export default async function(req) {
         newPorts += created.length;
       }
     }
-    // Index every port (existing + new) by env|code|u|type|portNumber for connection wiring.
+    // Index every port (existing + new) by fullNameKey|u|type|portNumber for connection wiring.
     for (const key of Object.keys(portSet)) {
       const pt = portSet[key];
       const panelId = panelIdByKey[pt.panelKey];
@@ -283,8 +274,10 @@ export default async function(req) {
     const connsToCreate = [];
     const portUpdates = [];
     for (const p of parsed) {
-      const fromId = portIdByKey[`${p.srcEnv}|${p.srcRack}|${p.srcU}|${p.cableType}|${p.srcPort}`];
-      const toId = portIdByKey[`${p.dstEnv}|${p.dstRack}|${p.dstU}|${p.cableType}|${p.dstPort}`];
+      const sk = nameKey(p.srcFullName) || p.srcRack;
+      const dk = nameKey(p.dstFullName) || p.dstRack;
+      const fromId = portIdByKey[`${sk}|${p.srcU}|${p.cableType}|${p.srcPort}`];
+      const toId = portIdByKey[`${dk}|${p.dstU}|${p.cableType}|${p.dstPort}`];
       if (!fromId || !toId) continue;
       const sig = `${fromId}|${toId}`;
       if (connSeen.has(sig)) continue;
