@@ -56,7 +56,7 @@ export default function DeviceFormDialog({ open, onOpenChange, device, racks, on
   }, [device, open]);
 
   function emptyForm() {
-    return { hostname: "", device_type: "switch", environment: "PRD", rack_id: "", ru: "", brand: "", model: "", serial_number: "", cable_side: "front", port_prefix: "", notes: "" };
+    return { hostname: "", alt_hostname: "", device_type: "switch", environment: "PRD", rack_id: "", ru: "", brand: "", model: "", serial_number: "", cable_side: "front", port_prefix: "", notes: "" };
   }
 
   const onRackChange = (e) => {
@@ -75,6 +75,7 @@ export default function DeviceFormDialog({ open, onOpenChange, device, racks, on
 
   const buildPayload = () => ({
     hostname: form.hostname.trim(),
+    alt_hostname: form.alt_hostname.trim(),
     device_type: form.device_type,
     environment: form.environment,
     rack_id: form.rack_id || null,
@@ -134,6 +135,9 @@ export default function DeviceFormDialog({ open, onOpenChange, device, racks, on
         <form onSubmit={submit} className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <Field label="Hostname *">
             <Input value={form.hostname} onChange={(e) => setForm({ ...form, hostname: e.target.value })} required className="mono" placeholder="sw-edge-01" />
+          </Field>
+          <Field label="Alternative Hostname">
+            <Input value={form.alt_hostname} onChange={(e) => setForm({ ...form, alt_hostname: e.target.value })} className="mono" placeholder="alias / secondary hostname" />
           </Field>
           <Field label="Device Type *">
             <select value={form.device_type} onChange={(e) => setForm({ ...form, device_type: e.target.value })} className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm mono">

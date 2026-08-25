@@ -13,6 +13,7 @@ function norm(s) {
 // Map normalized headers to device fields, supporting common spellings.
 const KEY_MAP = {
   hostname: ["hostname", "host"],
+  alt_hostname: ["alternativehostname", "althostname", "alt host", "althost"],
   device_type: ["devicetype", "type"],
   environment: ["environment", "env"],
   rack: ["rack", "rackcode"],
@@ -111,6 +112,7 @@ export default async function(req) {
       if (rackCode && !rack) unmatchedRack++;
       const patch = {
         hostname,
+        alt_hostname: String(get("alt_hostname") || "").trim(),
         device_type: mapDeviceType(get("device_type")),
         environment: mapEnv(get("environment") || (rack ? rack.environment : "")),
         rack_id: rack ? rack.id : null,

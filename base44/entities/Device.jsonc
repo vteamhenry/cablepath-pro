@@ -7,6 +7,11 @@
       "title": "Hostname",
       "description": "Device hostname / identifier"
     },
+    "alt_hostname": {
+      "type": "string",
+      "title": "Alternative Hostname",
+      "description": "Secondary / alternative hostname or alias for the device"
+    },
     "device_type": {
       "type": "string",
       "title": "Device Type",

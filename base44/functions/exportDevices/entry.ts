@@ -3,7 +3,7 @@ import * as XLSX from 'npm:xlsx@0.18.5';
 import { listAll } from "../../shared/importUtils.ts";
 
 const HEADERS = [
-  "Hostname", "Device Type", "Environment", "Rack", "Rack Unit (U)",
+  "Hostname", "Alternative Hostname", "Device Type", "Environment", "Rack", "Rack Unit (U)",
   "Brand", "Model", "Serial Number", "Cable Side", "Port Prefix", "Notes",
 ];
 
@@ -24,6 +24,7 @@ export default async function(req) {
 
     const rows = devices.map((d) => ({
       "Hostname": d.hostname || "",
+      "Alternative Hostname": d.alt_hostname || "",
       "Device Type": d.device_type || "",
       "Environment": d.environment || "",
       "Rack": rackById[d.rack_id]?.rack_code || "",

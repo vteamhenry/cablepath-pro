@@ -81,7 +81,7 @@ export default function Devices() {
       if (envFilter !== "all" && d.environment !== envFilter) return false;
       if (typeFilter !== "all" && d.device_type !== typeFilter) return false;
       if (q) {
-        const hay = [d.hostname, d.brand, d.model, d.serial_number, rackById[d.rack_id]?.rack_code, d.ru].filter(Boolean).join(" ").toLowerCase();
+        const hay = [d.hostname, d.alt_hostname, d.brand, d.model, d.serial_number, rackById[d.rack_id]?.rack_code, d.ru].filter(Boolean).join(" ").toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -212,6 +212,7 @@ export default function Devices() {
             <thead>
               <tr className="border-b border-border text-left text-[11px] mono text-muted-foreground uppercase tracking-wider">
                 <th className="px-4 py-3 font-medium">Hostname</th>
+                <th className="px-4 py-3 font-medium">Alt Hostname</th>
                 <th className="px-4 py-3 font-medium">Type</th>
                 <th className="px-4 py-3 font-medium">Env</th>
                 <th className="px-4 py-3 font-medium">Rack</th>
@@ -227,6 +228,7 @@ export default function Devices() {
               {filtered.length ? filtered.map((d) => (
                 <tr key={d.id} className="border-b border-border/60 hover:bg-muted/20 transition-colors">
                   <td className="px-4 py-3 mono font-medium">{d.hostname || "—"}</td>
+                  <td className="px-4 py-3 mono text-muted-foreground">{d.alt_hostname || "—"}</td>
                   <td className="px-4 py-3"><DeviceTypeBadge type={d.device_type} /></td>
                   <td className="px-4 py-3">{d.environment ? <EnvBadge environment={d.environment} /> : "—"}</td>
                   <td className="px-4 py-3 mono">{rackById[d.rack_id]?.rack_code || "—"}</td>
@@ -256,7 +258,7 @@ export default function Devices() {
                 </tr>
               )) : (
                 <tr>
-                  <td colSpan={10} className="px-4 py-12 text-center text-muted-foreground">
+                  <td colSpan={11} className="px-4 py-12 text-center text-muted-foreground">
                     <Cpu className="w-10 h-10 mx-auto mb-3 opacity-40" />
                     <p className="text-sm">{search || envFilter !== "all" || typeFilter !== "all" ? "No devices match the current filters." : "No devices yet. Click \"Add Device\" to get started."}</p>
                   </td>
