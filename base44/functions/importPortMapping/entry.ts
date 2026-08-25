@@ -85,9 +85,11 @@ export default async function(req) {
       const dstFace = normalizeFace(row.Dest_Face);
       const srcFullName = String(readName(row, "Source_Rack_Full_Name", "Source_Full_Name", "Src_Rack_Full_Name", "Source_RackName")).trim();
       const dstFullName = String(readName(row, "Destination_Rack_Full_Name", "Destination_Full_Name", "Dest_Rack_Full_Name", "Destination_RackName")).trim();
+      const srcEnv = String(row.Source_Environment || row.Source_Env || row.Src_Environment || "").trim().toUpperCase();
+      const dstEnv = String(row.Destination_Environment || row.Dest_Environment || row.Destination_Env || "").trim().toUpperCase();
       parsed.push({
-        srcRack: conn.srcRack, srcU: src.uPosition, srcPort: src.portNumber, srcCode: row.Source_Port, srcFace, srcFullName,
-        dstRack: conn.dstRack, dstU: dst.uPosition, dstPort: dst.portNumber, dstCode: row.Destination_Port, dstFace, dstFullName,
+        srcRack: conn.srcRack, srcU: src.uPosition, srcPort: src.portNumber, srcCode: row.Source_Port, srcFace, srcFullName, srcEnv,
+        dstRack: conn.dstRack, dstU: dst.uPosition, dstPort: dst.portNumber, dstCode: row.Destination_Port, dstFace, dstFullName, dstEnv,
         cableType, used,
         label: row.Connection_Name || row.Connection || `${conn.srcRack}-${conn.dstRack}#${src.portNumber}`,
         altLabel: row.Alternative_Connection_Name || "",
@@ -100,16 +102,17 @@ export default async function(req) {
     const panelSet = {}; // "fullNameKey|u|type" -> { fullName, rackCode, uPosition, type, maxPort, faces }
     const portSet = {};  // "fullNameKey|u|type|portNumber" -> { panelKey, portNumber, label, status }
 
+    const rackKey = (fullName, code, env) => nameKey(fullName) || (env ? `${code}|${env}` : code);
     for (const p of parsed) {
-      const sk = nameKey(p.srcFullName) || p.srcRack;
-      const dk = nameKey(p.dstFullName) || p.dstRack;
-      rackSet[sk] = { fullName: p.srcFullName, code: p.srcRack, row: rowOf(p.srcRack) };
-      rackSet[dk] = { fullName: p.dstFullName, code: p.dstRack, row: rowOf(p.dstRack) };
+      const sk = rackKey(p.srcFullName, p.srcRack, p.srcEnv);
+      const dk = rackKey(p.dstFullName, p.dstRack, p.dstEnv);
+      rackSet[sk] = { fullName: p.srcFullName, code: p.srcRack, env: p.srcEnv, row: rowOf(p.srcRack) };
+      rackSet[dk] = { fullName: p.dstFullName, code: p.dstRack, env: p.dstEnv, row: rowOf(p.dstRack) };
 
       const srcPk = `${sk}|${p.srcU}|${p.cableType}`;
       const dstPk = `${dk}|${p.dstU}|${p.cableType}`;
-      if (!panelSet[srcPk]) panelSet[srcPk] = { fullName: p.srcFullName, rackCode: p.srcRack, uPosition: p.srcU, type: p.cableType, maxPort: 0, faces: {} };
-      if (!panelSet[dstPk]) panelSet[dstPk] = { fullName: p.dstFullName, rackCode: p.dstRack, uPosition: p.dstU, type: p.cableType, maxPort: 0, faces: {} };
+      if (!panelSet[srcPk]) panelSet[srcPk] = { fullName: p.srcFullName, rackCode: p.srcRack, env: p.srcEnv, uPosition: p.srcU, type: p.cableType, maxPort: 0, faces: {} };
+      if (!panelSet[dstPk]) panelSet[dstPk] = { fullName: p.dstFullName, rackCode: p.dstRack, env: p.dstEnv, uPosition: p.dstU, type: p.cableType, maxPort: 0, faces: {} };
       panelSet[srcPk].faces[p.srcFace] = (panelSet[srcPk].faces[p.srcFace] || 0) + 1;
       panelSet[dstPk].faces[p.dstFace] = (panelSet[dstPk].faces[p.dstFace] || 0) + 1;
       panelSet[srcPk].maxPort = Math.max(panelSet[srcPk].maxPort, p.srcPort);
@@ -126,18 +129,22 @@ export default async function(req) {
     const existingRacks = await listAll(admin.entities.Rack);
     // Resolve by full name (unique identity); fall back to rack_code for legacy files.
     const rackByFullName = {}; // nameKey(full_name) -> rack
-    const rackByCode = {};   // rack_code -> rack (first match)
+    const rackByCodeEnv = {}; // "rack_code|ENV" -> rack (disambiguates duplicate shortforms)
+    const rackByCode = {};   // rack_code -> rack (last-resort fallback, first match)
     existingRacks.forEach((r) => {
       const k = nameKey(r.full_name);
       if (k) rackByFullName[k] = r;
+      const ek = `${r.rack_code}|${String(r.environment || "").toUpperCase()}`;
+      if (!rackByCodeEnv[ek]) rackByCodeEnv[ek] = r;
       if (!rackByCode[r.rack_code]) rackByCode[r.rack_code] = r;
     });
-    const resolveRack = (fullName, code) => {
+    const resolveRack = (fullName, code, env) => {
       const k = nameKey(fullName);
       if (k && rackByFullName[k]) return rackByFullName[k];
+      if (env && rackByCodeEnv[`${code}|${env}`]) return rackByCodeEnv[`${code}|${env}`];
       return rackByCode[code] || null;
     };
-    const rackId = (fullName, code) => resolveRack(fullName, code)?.id;
+    const rackId = (fullName, code, env) => resolveRack(fullName, code, env)?.id;
 
     // Racks are master data managed via the Rack Map import; the port mapping
     // only wires panels/ports/connections between existing racks. Hops whose
@@ -162,7 +169,7 @@ export default async function(req) {
     const panelIdByKey = {}; // fullNameKey|u|type -> panel id
     for (const key of Object.keys(panelSet)) {
       const pnl = panelSet[key];
-      const rid = rackId(pnl.fullName, pnl.rackCode);
+      const rid = rackId(pnl.fullName, pnl.rackCode, pnl.env);
       const panelCode = `${pnl.rackCode}-${pnl.uPosition}`;
       const side = dominantFace(pnl.faces);
       if (Object.keys(pnl.faces).length > 1) {
@@ -198,7 +205,7 @@ export default async function(req) {
     for (const key of Object.keys(panelSet)) {
       if (panelIdByKey[key]) continue;
       const pnl = panelSet[key];
-      const rid = rackId(pnl.fullName, pnl.rackCode);
+      const rid = rackId(pnl.fullName, pnl.rackCode, pnl.env);
       if (!rid) continue;
       const p = panelByRackU[`${rid}|${pnl.uPosition}`];
       if (p) panelIdByKey[key] = p.id;
@@ -259,8 +266,8 @@ export default async function(req) {
     const connsToCreate = [];
     const portUpdates = [];
     for (const p of parsed) {
-      const sk = nameKey(p.srcFullName) || p.srcRack;
-      const dk = nameKey(p.dstFullName) || p.dstRack;
+      const sk = rackKey(p.srcFullName, p.srcRack, p.srcEnv);
+      const dk = rackKey(p.dstFullName, p.dstRack, p.dstEnv);
       const fromId = portIdByKey[`${sk}|${p.srcU}|${p.cableType}|${p.srcPort}`];
       const toId = portIdByKey[`${dk}|${p.dstU}|${p.cableType}|${p.dstPort}`];
       if (!fromId || !toId) continue;
