@@ -356,7 +356,7 @@ export default function Racks() {
                     {rack.environment && <EnvBadge environment={rack.environment} />}
                     <span className="mono font-semibold">{rack.rack_code}</span>
                     <span className="text-muted-foreground text-sm">·</span>
-                    <span className="text-sm text-muted-foreground">{rack.row}{rack.position ? `-${rack.position}` : ""}</span>
+                    <span className="text-sm text-muted-foreground">{rack.data_center || "—"}</span>
                   </div>
                   <div className="text-[11px] mono text-muted-foreground mt-0.5 flex items-center gap-2 flex-wrap">
                     <span>{rackPanels.length} panels · {rackDevices.length} devices · {rackPorts.length} ports</span>
