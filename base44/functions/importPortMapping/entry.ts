@@ -164,7 +164,7 @@ export default async function(req) {
     existingPanels.forEach((p) => { panelByRackU[`${p.rack_id}|${p.u_position}`] = p; });
 
     const panelsToCreate = [];
-    const panelSideUpdates = [];
+    const panelSideMap = new Map(); // id -> { id, side } (dedup by panel id)
     const faceConflicts = [];
     const panelIdByKey = {}; // fullNameKey|u|type -> panel id
     for (const key of Object.keys(panelSet)) {
@@ -189,7 +189,7 @@ export default async function(req) {
         });
       } else {
         if (existing.side !== side) {
-          panelSideUpdates.push({ id: existing.id, side });
+          panelSideMap.set(existing.id, { id: existing.id, side });
         }
         panelIdByKey[key] = existing.id;
       }
@@ -212,6 +212,7 @@ export default async function(req) {
     }
     // Apply side corrections to already-imported panels.
     let panelsSideUpdated = 0;
+    const panelSideUpdates = Array.from(panelSideMap.values());
     if (panelSideUpdates.length) {
       for (let i = 0; i < panelSideUpdates.length; i += 500) {
         const chunk = panelSideUpdates.slice(i, i + 500);
@@ -264,7 +265,7 @@ export default async function(req) {
     existingConns.forEach((c) => { connSeen.add(`${c.from_port_id}|${c.to_port_id}`); });
 
     const connsToCreate = [];
-    const portUpdates = [];
+    const portUpdateMap = new Map(); // id -> { id, status, connected_port_id } (dedup by port id)
     for (const p of parsed) {
       const sk = rackKey(p.srcFullName, p.srcRack, p.srcEnv);
       const dk = rackKey(p.dstFullName, p.dstRack, p.dstEnv);
@@ -285,8 +286,8 @@ export default async function(req) {
         origin: "imported",
       });
       if (p.used) {
-        portUpdates.push({ id: fromId, status: "used", connected_port_id: toId });
-        portUpdates.push({ id: toId, status: "used", connected_port_id: fromId });
+        portUpdateMap.set(fromId, { id: fromId, status: "used", connected_port_id: toId });
+        portUpdateMap.set(toId, { id: toId, status: "used", connected_port_id: fromId });
       }
     }
 
@@ -300,6 +301,7 @@ export default async function(req) {
     }
 
     let updatedPorts = 0;
+    const portUpdates = Array.from(portUpdateMap.values());
     if (portUpdates.length) {
       for (let i = 0; i < portUpdates.length; i += 500) {
         const chunk = portUpdates.slice(i, i + 500);
