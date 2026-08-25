@@ -85,7 +85,12 @@ export default function RackMap() {
         );
       })
       .slice()
-      .sort((a, b) => (a.rack_code || "").localeCompare(b.rack_code || ""));
+      .sort((a, b) => {
+        const ea = a.environment || "";
+        const eb = b.environment || "";
+        if (ea !== eb) return ea.localeCompare(eb);
+        return (a.rack_code || "").localeCompare(b.rack_code || "");
+      });
     return list;
   }, [data, envFilter, query]);
 
