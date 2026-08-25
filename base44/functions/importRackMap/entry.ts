@@ -10,7 +10,7 @@ function norm(s) {
 
 // Map normalized headers to rack fields, supporting common spellings.
 const KEY_MAP = {
-  rack_code: ["rackcode", "code", "shortform", "short"],
+  rack_code: ["rackcode", "rack", "code", "shortform", "short", "rackshortform", "rackshort", "rackname", "shortname", "rackno", "racknumber", "rackid"],
   environment: ["environment", "env"],
   data_center: ["datacenter", "dc"],
   data_hall: ["datahall", "hall"],
@@ -61,6 +61,13 @@ export default async function(req) {
           if (keys.includes(n)) { headerMap[field] = h; break; }
         }
       });
+    }
+
+    if (rows.length && !headerMap.rack_code) {
+      const detected = Object.keys(rows[0]).map((h) => `"${h}"`).join(", ");
+      return Response.json({
+        error: `Could not find a Rack Code column. Detected headers: ${detected}. Expected one of: Rack Code, Rack, Code, Shortform.`,
+      }, { status: 400 });
     }
 
     const toCreate = [];
