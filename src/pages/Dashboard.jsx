@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { portUtilization, StatusBadge, EnvBadge, ENVIRONMENTS, cableTypeLabel } from "@/lib/cabling";
-import { Server, Cable, ClipboardList, Boxes, ArrowUpRight, Gauge, Activity, Cpu } from "lucide-react";
+import { Server, Cable, ClipboardList, ArrowUpRight, Gauge, Activity } from "lucide-react";
 import {
   PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
 } from "recharts";
@@ -12,15 +12,13 @@ export default function Dashboard() {
   const { data, isLoading } = useQuery({
     queryKey: ["dashboard"],
     queryFn: async () => {
-      const [racks, panels, ports, requests, workOrders, inventory] = await Promise.all([
+      const [racks, panels, ports, requests] = await Promise.all([
         base44.entities.Rack.list(),
         base44.entities.Panel.list(),
         base44.entities.Port.list(500),
         base44.entities.CablingRequest.list("-created_date", 50),
-        base44.entities.WorkOrder.list("-created_date", 50),
-        base44.entities.InventoryItem.list(),
       ]);
-      return { racks, panels, ports, requests, workOrders, inventory };
+      return { racks, panels, ports, requests };
     },
   });
 
@@ -40,8 +38,6 @@ export default function Dashboard() {
   const statusBars = Object.entries(statusCounts).map(([status, count]) => ({ status, count }));
 
   const recentRequests = (data?.requests || []).slice(0, 6);
-  const lowStock = (data?.inventory || []).filter((i) => i.quantity <= i.min_quantity);
-  const activeWO = (data?.workOrders || []).filter((w) => w.status !== "completed");
 
   const envStats = ENVIRONMENTS.map((env) => {
     const envRackIds = new Set((data?.racks || []).filter((r) => r.environment === env).map((r) => r.id));
@@ -60,11 +56,10 @@ export default function Dashboard() {
       />
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
         <KpiCard icon={Server} label="Racks" value={data?.racks.length} hint={`${data?.panels.length} panels`} accent="text-sky-400" />
         <KpiCard icon={Cable} label="Port Utilization" value={`${util.pct}%`} hint={`${util.available} of ${util.total} free`} accent="text-emerald-400" />
         <KpiCard icon={ClipboardList} label="Active Requests" value={statusCounts.new + statusCounts.designed + (statusCounts.approved || 0)} hint={`${statusCounts.completed || 0} completed`} accent="text-violet-400" />
-        <KpiCard icon={Boxes} label="Work Orders" value={activeWO.length} hint={`${lowStock.length} low-stock items`} accent="text-amber-400" />
       </div>
 
       {/* Environment breakdown */}
@@ -140,7 +135,7 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Recent requests */}
-        <div className="tech-card rounded-xl p-6 lg:col-span-2">
+        <div className="tech-card rounded-xl p-6 lg:col-span-3">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-sm font-semibold">Recent Connection Requests</h3>
             <Link to="/requests" className="text-xs mono text-accent hover:underline flex items-center gap-1">
@@ -161,27 +156,6 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* Low stock alerts */}
-        <div className="tech-card rounded-xl p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-semibold">Stock Alerts</h3>
-            <Cpu className="w-4 h-4 text-muted-foreground" />
-          </div>
-          <div className="space-y-2">
-            {lowStock.length ? lowStock.map((item) => (
-              <div key={item.id} className="flex items-center justify-between px-3 py-2 rounded-lg bg-red-500/5 border border-red-500/15">
-                <div className="min-w-0">
-                  <div className="text-sm truncate">{item.name}</div>
-                  <div className="text-[10px] mono text-muted-foreground">{item.sku}</div>
-                </div>
-                <div className="text-right shrink-0">
-                  <div className="mono text-sm text-red-400">{item.quantity}</div>
-                  <div className="text-[10px] mono text-muted-foreground">min {item.min_quantity}</div>
-                </div>
-              </div>
-            )) : <EmptyState icon={Boxes} text="All stock levels healthy" />}
-          </div>
-        </div>
       </div>
     </div>
   );
