@@ -498,6 +498,23 @@ export function buildPatchLabels({ conns, portById, panelById, aEndRackId, aEndD
   return { a: aLines.join("\n"), b: bLines.join("\n") };
 }
 
+/** Paginate through every Port record (server caps each page at 5000). */
+export async function fetchAllPorts(entity, size = 5000, max = 60000) {
+  const out = [];
+  let skip = 0;
+  const seen = new Set();
+  while (true) {
+    const batch = await entity.list(null, size, skip);
+    for (const item of batch) {
+      if (!seen.has(item.id)) { seen.add(item.id); out.push(item); }
+    }
+    if (batch.length < size) break;
+    skip += size;
+    if (skip > max) break;
+  }
+  return out;
+}
+
 /** Compute utilization stats for a set of ports */
 export function portUtilization(ports) {
   const total = ports.length;

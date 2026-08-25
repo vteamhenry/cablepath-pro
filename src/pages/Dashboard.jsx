@@ -2,7 +2,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
-import { portUtilization, StatusBadge, EnvBadge, ENVIRONMENTS, cableTypeLabel } from "@/lib/cabling";
+import { portUtilization, fetchAllPorts, StatusBadge, EnvBadge, ENVIRONMENTS, cableTypeLabel } from "@/lib/cabling";
 import { Server, Cable, ClipboardList, ArrowUpRight, Gauge, Activity } from "lucide-react";
 import {
   PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
@@ -15,7 +15,7 @@ export default function Dashboard() {
       const [racks, panels, ports, requests] = await Promise.all([
         base44.entities.Rack.list(),
         base44.entities.Panel.list(),
-        base44.entities.Port.list(20000),
+        fetchAllPorts(base44.entities.Port),
         base44.entities.CablingRequest.list("-created_date", 50),
       ]);
       return { racks, panels, ports, requests };
