@@ -11,6 +11,7 @@ function norm(s) {
 // Map normalized headers to rack fields, supporting common spellings.
 const KEY_MAP = {
   rack_code: ["rackcode", "rack", "code", "shortform", "short", "rackshortform", "rackshort", "rackname", "shortname", "rackno", "racknumber", "rackid"],
+  full_name: ["fullname", "fullrackname", "name", "rackfullname"],
   environment: ["environment", "env"],
   data_center: ["datacenter", "dc"],
   data_hall: ["datahall", "hall"],
@@ -42,9 +43,9 @@ export default async function(req) {
     try { assertSafeFileUrl(fileUrl); } catch (e) { return Response.json({ error: e.message }, { status: 400 }); }
 
     const racks = await listAll(admin.entities.Rack);
-    const codeKey = (c) => String(c || "").toUpperCase().trim();
-    const rackByCode = {};
-    racks.forEach((r) => { const k = codeKey(r.rack_code); if (k) rackByCode[k] = r; });
+    const nameKey = (c) => String(c || "").trim().toLowerCase();
+    const rackByName = {};
+    racks.forEach((r) => { const k = nameKey(r.full_name); if (k) rackByName[k] = r; });
 
     const resp = await fetch(fileUrl);
     if (!resp.ok) return Response.json({ error: "Could not fetch file" }, { status: 502 });
@@ -63,10 +64,13 @@ export default async function(req) {
       });
     }
 
-    if (rows.length && !headerMap.rack_code) {
+    if (rows.length && (!headerMap.rack_code || !headerMap.full_name)) {
       const detected = Object.keys(rows[0]).map((h) => `"${h}"`).join(", ");
+      const missing = [];
+      if (!headerMap.rack_code) missing.push("Rack Code / Shortform");
+      if (!headerMap.full_name) missing.push("Full Name");
       return Response.json({
-        error: `Could not find a Rack Code column. Detected headers: ${detected}. Expected one of: Rack Code, Rack, Code, Shortform.`,
+        error: `Missing required column(s): ${missing.join(", ")}. Detected headers: ${detected}.`,
       }, { status: 400 });
     }
 
@@ -78,22 +82,23 @@ export default async function(req) {
       rowsParsed++;
       const get = (f) => (headerMap[f] ? row[headerMap[f]] : "");
       const rack_code = String(get("rack_code") || "").trim();
-      if (!rack_code) { rowsSkipped++; continue; }
-      const key = codeKey(rack_code);
+      const full_name = String(get("full_name") || "").trim();
+      if (!rack_code || !full_name) { rowsSkipped++; continue; }
+      const key = nameKey(full_name);
       if (seen.has(key)) { duplicates++; continue; }
       seen.add(key);
-      const rowVal = String(get("row") || "").trim() || "—";
       const patch = {
         rack_code,
+        full_name,
         environment: mapEnv(get("environment")),
         data_center: String(get("data_center") || "").trim(),
         data_hall: String(get("data_hall") || "").trim(),
         cage: String(get("cage") || "").trim(),
-        row: rowVal,
+        row: String(get("row") || "").trim(),
         position: String(get("position") || "").trim(),
         description: String(get("description") || "").trim(),
       };
-      const existing = rackByCode[key];
+      const existing = rackByName[key];
       if (existing) toUpdate.push({ id: existing.id, ...patch });
       else toCreate.push(patch);
     }

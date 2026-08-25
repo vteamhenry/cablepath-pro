@@ -5,18 +5,7 @@ import { listAll } from "../../shared/importUtils.ts";
 const HEADERS = [
   "Rack Code", "Environment", "Data Center", "Data Hall", "Cage",
   "Row", "Position", "Description", "Full Name",
-];
-
-// Build a human-readable full name from a rack's location fields.
-function fullName(r) {
-  const parts = [
-    r.data_center, r.data_hall, r.cage,
-    r.row ? `Row ${r.row}` : "",
-    r.position ? `Pos ${r.position}` : "",
-    r.description,
-  ].filter(Boolean);
-  return parts.join(" · ") || (r.location || "");
-}
+  ];
 
 export default async function(req) {
   try {
@@ -39,7 +28,7 @@ export default async function(req) {
         "Row": r.row || "",
         "Position": r.position || "",
         "Description": r.description || "",
-        "Full Name": fullName(r),
+        "Full Name": r.full_name || "",
       }));
 
     const wb = XLSX.utils.book_new();

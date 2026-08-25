@@ -5,7 +5,12 @@
     "rack_code": {
       "type": "string",
       "title": "Rack Code",
-      "description": "Unique identifier e.g. R-A01"
+      "description": "Shortform identifier e.g. R-A01. May repeat across environments; full_name is the true unique identity."
+    },
+    "full_name": {
+      "type": "string",
+      "title": "Full Name",
+      "description": "Unique human-readable identity of the rack (e.g. HKG1 \u00b7 Hall 1 \u00b7 Cage A \u00b7 Row A \u00b7 Pos 1). Imported as-is; used to match records on import."
     },
     "environment": {
       "type": "string",
@@ -52,7 +57,7 @@
   },
   "required": [
     "rack_code",
-    "row"
+    "full_name"
   ],
   "rls": {
     "create": {

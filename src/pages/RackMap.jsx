@@ -9,8 +9,9 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/use-toast";
 import ImportRackMapDialog from "@/components/ImportRackMapDialog";
 
-// Build a human-readable full name from a rack's location fields.
+// Display the stored full name; fall back to a computed name for legacy racks without one.
 const rackFullName = (r) => {
+  if (r.full_name) return r.full_name;
   const parts = [
     r.data_center,
     r.data_hall,
