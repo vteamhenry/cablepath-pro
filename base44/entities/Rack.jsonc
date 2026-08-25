@@ -45,6 +45,11 @@
       "type": "string",
       "title": "Position"
     },
+    "purpose": {
+      "type": "string",
+      "title": "Purpose",
+      "description": "Functional role / purpose of the rack (e.g. Core Network, Storage, MDF Edge). Imported and exported via the Rack Map spreadsheet."
+    },
     "description": {
       "type": "string",
       "title": "Description"

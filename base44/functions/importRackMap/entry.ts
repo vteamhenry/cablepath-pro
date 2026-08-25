@@ -19,6 +19,7 @@ const KEY_MAP = {
   row: ["row"],
   position: ["position", "pos"],
   description: ["description", "desc", "remark", "remarks", "note", "notes"],
+  purpose: ["purpose", "role", "function", "usage", "use"],
 };
 
 function mapEnv(v) {
@@ -97,6 +98,7 @@ export default async function(req) {
         row: String(get("row") || "").trim(),
         position: String(get("position") || "").trim(),
         description: String(get("description") || "").trim(),
+        purpose: String(get("purpose") || "").trim(),
       };
       const existing = rackByName[key];
       if (existing) toUpdate.push({ id: existing.id, ...patch });

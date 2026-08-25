@@ -4,7 +4,7 @@ import { listAll } from "../../shared/importUtils.ts";
 
 const HEADERS = [
   "Rack Code", "Environment", "Data Center", "Data Hall", "Cage",
-  "Row", "Position", "Description", "Full Name",
+  "Row", "Position", "Description", "Full Name", "Purpose",
   ];
 
 export default async function(req) {
@@ -29,6 +29,7 @@ export default async function(req) {
         "Position": r.position || "",
         "Description": r.description || "",
         "Full Name": r.full_name || "",
+        "Purpose": r.purpose || "",
       }));
 
     const wb = XLSX.utils.book_new();
