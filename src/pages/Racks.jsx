@@ -253,7 +253,12 @@ export default function Racks() {
     }
   });
   const visibleRacks = (envFilter === "all" ? racks : racks.filter((r) => r.environment === envFilter))
-    .slice().sort((a, b) => (a.rack_code || "").localeCompare(b.rack_code || ""));
+    .slice().sort((a, b) => {
+      const ea = a.environment || "";
+      const eb = b.environment || "";
+      if (ea !== eb) return ea.localeCompare(eb);
+      return (a.rack_code || "").localeCompare(b.rack_code || "", undefined, { numeric: true, sensitivity: "base" });
+    });
 
   return (
     <div className="space-y-6">
