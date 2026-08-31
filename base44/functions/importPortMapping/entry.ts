@@ -160,8 +160,8 @@ export default async function(req) {
     // Panels: resolve by rack_id + u_position (rack_id is unique per rack, so
     // duplicate shortforms across racks don't collide).
     const existingPanels = await listAll(admin.entities.Panel);
-    const panelByRackU = {}; // "rackId|uPosition" -> panel
-    existingPanels.forEach((p) => { panelByRackU[`${p.rack_id}|${p.u_position}`] = p; });
+    const panelByRackU = {}; // "rackId|uPosition|type" -> panel (type disambiguates front/rear panels at the same U)
+    existingPanels.forEach((p) => { panelByRackU[`${p.rack_id}|${p.u_position}|${p.type}`] = p; });
 
     const panelsToCreate = [];
     const panelSideMap = new Map(); // id -> { id, side } (dedup by panel id)
@@ -175,7 +175,7 @@ export default async function(req) {
       if (Object.keys(pnl.faces).length > 1) {
         faceConflicts.push({ panel_code: panelCode, faces: pnl.faces });
       }
-      const existing = rid ? panelByRackU[`${rid}|${pnl.uPosition}`] : null;
+      const existing = rid ? panelByRackU[`${rid}|${pnl.uPosition}|${pnl.type}`] : null;
       if (!existing) {
         if (!rid) continue; // rack unresolved — skip panel
         panelsToCreate.push({
@@ -197,7 +197,7 @@ export default async function(req) {
     let newPanels = 0;
     if (panelsToCreate.length) {
       const created = await admin.entities.Panel.bulkCreate(panelsToCreate);
-      created.forEach((p) => { panelByRackU[`${p.rack_id}|${p.u_position}`] = p; });
+      created.forEach((p) => { panelByRackU[`${p.rack_id}|${p.u_position}|${p.type}`] = p; });
       newPanels = created.length;
     }
     // Resolve panel ids for every panelSet key (existing + newly created) via
@@ -207,7 +207,7 @@ export default async function(req) {
       const pnl = panelSet[key];
       const rid = rackId(pnl.fullName, pnl.rackCode, pnl.env);
       if (!rid) continue;
-      const p = panelByRackU[`${rid}|${pnl.uPosition}`];
+      const p = panelByRackU[`${rid}|${pnl.uPosition}|${pnl.type}`];
       if (p) panelIdByKey[key] = p.id;
     }
     // Apply side corrections to already-imported panels.
