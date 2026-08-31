@@ -61,21 +61,25 @@ export default function PortDetailDialog({ port, panels, racks, ports, onClose }
     return { conn: c, backPort: (ports || []).find((p) => p.id === otherId) };
   });
 
-  // Unique back ports, collecting both forward (label) and reverse (alt_label)
-  // connection names for each — e.g. UTP-AB13-X13#001 and UTP-X13-AB13#001.
+  // Unique back ports by physical identity (panel + port number), not by
+  // database record id — imports can create duplicate Port rows for the same
+  // physical port, and the forward/reverse connection records may point at
+  // different copies. Deduping by id would then render the same port twice.
   const backEntries = [];
   const seenBack = new Map();
+  const backPortIds = [];
   for (const bl of backLinks) {
     if (!bl.backPort) continue;
-    if (!seenBack.has(bl.backPort.id)) {
+    const key = `${bl.backPort.panel_id}|${bl.backPort.port_number}`;
+    if (!seenBack.has(key)) {
       const entry = { backPort: bl.backPort, labels: new Set() };
-      seenBack.set(bl.backPort.id, entry);
+      seenBack.set(key, entry);
       backEntries.push(entry);
     }
-    if (bl.conn.label) seenBack.get(bl.backPort.id).labels.add(bl.conn.label);
-    if (bl.conn.alt_label) seenBack.get(bl.backPort.id).labels.add(bl.conn.alt_label);
+    if (bl.conn.label) seenBack.get(key).labels.add(bl.conn.label);
+    if (bl.conn.alt_label) seenBack.get(key).labels.add(bl.conn.alt_label);
+    if (!backPortIds.includes(bl.backPort.id)) backPortIds.push(bl.backPort.id);
   }
-  const backPortIds = backEntries.map((e) => e.backPort.id);
 
   // Connections assigned to a cabling request → connected device info.
   const deviceLinks = portConns
