@@ -1,12 +1,11 @@
 import { Toaster } from "@/components/ui/toaster"
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
-import { BrowserRouter as Router, Route, Routes, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Route, Routes } from 'react-router-dom';
 import PageNotFound from './lib/PageNotFound';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import ScrollToTop from './components/ScrollToTop';
-import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 // Auth page imports
 import Login from '@/pages/Login';
@@ -51,17 +50,15 @@ const AuthenticatedApp = () => {
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/oauth-consent" element={<OAuthConsent />} />
-      <Route element={<ProtectedRoute unauthenticatedElement={<Navigate to="/login" replace />} />}>
-        <Route element={<Layout />}>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/racks" element={<Racks />} />
-          <Route path="/requests" element={<Requests />} />
-          <Route path="/requests/:id" element={<RequestDetail />} />
-          <Route path="/capacity" element={<Capacity />} />
-          <Route path="/devices" element={<Devices />} />
-          <Route path="/rack-map" element={<RackMap />} />
-          <Route path="/duplicate-ports" element={<DuplicatePorts />} />
-        </Route>
+      <Route element={<Layout />}>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/racks" element={<Racks />} />
+        <Route path="/requests" element={<Requests />} />
+        <Route path="/requests/:id" element={<RequestDetail />} />
+        <Route path="/capacity" element={<Capacity />} />
+        <Route path="/devices" element={<Devices />} />
+        <Route path="/rack-map" element={<RackMap />} />
+        <Route path="/duplicate-ports" element={<DuplicatePorts />} />
       </Route>
       <Route path="*" element={<PageNotFound />} />
     </Routes>
