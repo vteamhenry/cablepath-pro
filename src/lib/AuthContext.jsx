@@ -104,12 +104,15 @@ export const AuthProvider = ({ children }) => {
       setIsAuthenticated(false);
       setAuthChecked(true);
       
-      // If user auth fails, it might be an expired token
+      // Public app: a stale or expired token must not block visitors.
+      // Drop it so the app continues as an anonymous visitor.
       if (error.status === 401 || error.status === 403) {
-        setAuthError({
-          type: 'auth_required',
-          message: 'Authentication required'
-        });
+        try {
+          window.localStorage.removeItem('base44_access_token');
+          window.localStorage.removeItem('token');
+        } catch (e) {
+          // ignore storage errors
+        }
       }
     }
   };
